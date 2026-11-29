@@ -1,0 +1,73 @@
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(36px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes screenEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes iconSpringPop {
+  0% {
+    transform: scale(0.82) translateY(2px);
+  }
+  55% {
+    transform: scale(1.14) translateY(-3px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes toastPopIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.sheet-animate {
+  animation: sheetSlideUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.backdrop-animate {
+  animation: backdropFadeIn 0.3s ease-out forwards;
+}
+
+.screen-enter {
+  animation: screenEnter 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.icon-spring-pop {
+  animation: iconSpringPop 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.toast-animate {
+  animation: toastPopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

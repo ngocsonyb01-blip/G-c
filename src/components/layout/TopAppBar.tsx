@@ -1,0 +1,177 @@
+import React from 'react';
+import { Bell, Calendar, ChevronDown, LogIn, ShieldCheck } from 'lucide-react';
+import { useDutyStore } from '../../store/useDutyStore';
+
+export const TopAppBar: React.FC = () => {
+  const activeTab = useDutyStore((s) => s.activeTab);
+  const sheets = useDutyStore((s) => s.sheets);
+  const activeSheetId = useDutyStore((s) => s.activeSheetId);
+  const isAdmin = useDutyStore((s) => s.isAdmin);
+  const currentUser = useDutyStore((s) => s.currentUser);
+  const notifications = useDutyStore((s) => s.notifications);
+  const syncStatus = useDutyStore((s) => s.syncStatus);
+  const logoutAdmin = useDutyStore((s) => s.logoutAdmin);
+  const openModal = useDutyStore((s) => s.openModal);
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const activeSheet = sheets.find((m) => m.id === activeSheetId) || sheets[sheets.length - 1];
+
+  const tabTitles: Record<string, string> = {
+    menu: 'Trang chủ',
+    schedule: activeSheet ? activeSheet.name : 'Lịch gác',
+    scheduler: 'Cắt gác tự động',
+    stats: 'Thống kê & Hệ số',
+    lookup: 'Tra cứu cá nhân',
+  };
+
+  // Menu screen has its own full-bleed red header
+  const isMenu = activeTab === 'menu';
+
+  return (
+    <header
+      className={`fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-[540px] z-30 safe-top transition-colors ${
+        isMenu
+          ? 'bg-[#FF1744] text-white'
+          : 'bg-white/95 backdrop-blur-md text-[#111318] border-b border-slate-200/80 shadow-[0_2px_10px_rgba(17,19,24,0.04)]'
+      }`}
+    >
+      <div className="px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 font-black text-sm shadow-xs ${
+              isMenu
+                ? 'bg-white/20 text-white border border-white/25'
+                : 'bg-[#FF1744] text-white'
+            }`}
+          >
+            26
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-[15px] font-extrabold tracking-tight truncate">
+                {tabTitles[activeTab] || 'Chấm Công & Cắt Gác'}
+              </h1>
+              <span
+                title={
+                  syncStatus === 'synced'
+                    ? 'Đã đồng bộ Online'
+                    : syncStatus === 'syncing'
+                    ? 'Đang đồng bộ...'
+                    : 'Chế độ Offline'
+                }
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  syncStatus === 'synced'
+                    ? isMenu
+                      ? 'bg-emerald-300'
+                      : 'bg-[#10B981]'
+                    : syncStatus === 'syncing'
+                    ? 'bg-amber-300 animate-pulse'
+                    : isMenu
+                    ? 'bg-white/40'
+                    : 'bg-slate-300'
+                }`}
+              />
+            </div>
+            <p
+              className={`text-[11px] font-medium truncate ${
+                isMenu ? 'text-white/90 font-semibold' : 'text-slate-500'
+              }`}
+            >
+              {isMenu
+                ? currentUser
+                  ? `Kính chào ${currentUser.fullName}`
+                  : 'Kính chào đồng chí'
+                : `Cổng chính • ${sheets.length} tháng`}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {activeTab === 'schedule' && activeSheet && (
+            <button
+              type="button"
+              onClick={() => openModal('monthPicker')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#111318] text-xs font-bold transition-colors"
+            >
+              <Calendar className="w-3.5 h-3.5 text-[#FF1744]" />
+              <span>{activeSheet.shortName}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+            </button>
+          )}
+
+          {currentUser && (
+            <button
+              type="button"
+              onClick={() => openModal('notifications')}
+              aria-label="Thông báo lịch gác"
+              className={`relative w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${
+                isMenu
+                  ? 'bg-white/20 hover:bg-white/30 text-white border border-white/25'
+                  : 'bg-slate-100 hover:bg-slate-200 text-[#111318]'
+              }`}
+            >
+              <Bell className="w-4 h-4" />
+              {unreadCount > 0 && (
+                <span
+                  className={`absolute top-1 right-1 w-2.5 h-2.5 rounded-full ring-2 ${
+                    isMenu
+                      ? 'bg-amber-300 ring-[#FF1744]'
+                      : 'bg-[#FF1744] ring-white'
+                  }`}
+                />
+              )}
+            </button>
+          )}
+
+          {isAdmin ? (
+            <button
+              type="button"
+              onClick={() => openModal('adminMenu')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                isMenu
+                  ? 'bg-white text-[#FF1744] shadow-sm'
+                  : 'bg-[#059669] text-white hover:bg-[#065F46]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-100" />
+              <span>Admin (0)</span>
+            </button>
+          ) : currentUser ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm(`Đăng xuất tài khoản ${currentUser.fullName}?`)) {
+                  logoutAdmin();
+                }
+              }}
+              title="Bấm để đăng xuất"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                isMenu
+                  ? 'bg-white/20 hover:bg-white/30 text-white border border-white/25'
+                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200'
+              }`}
+            >
+              <span>
+                {currentUser.name} (#{currentUser.code})
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openModal('adminLogin')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                isMenu
+                  ? 'bg-white/20 hover:bg-white/30 text-white border border-white/25'
+                  : 'bg-[#10B981] hover:bg-[#059669] text-white shadow-xs'
+              }`}
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>Đăng nhập</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+};

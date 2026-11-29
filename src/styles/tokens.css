@@ -1,0 +1,68 @@
+:root {
+  --brand-red: #FF1744;
+  --brand-red-dark: #D5002F;
+  --brand-red-soft: rgba(255, 23, 68, 0.1);
+  --brand-green: #10B981;
+  --brand-green-dark: #059669;
+  --ink-black: #1E293B;
+  --ink-muted: #64748B;
+  --surface-white: #FFFFFF;
+  --surface-bg: #F6F6F8;
+  --border-subtle: #E2E8F0;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--surface-bg);
+  color: var(--ink-black);
+  overscroll-behavior-y: contain;
+}
+
+.safe-top {
+  padding-top: var(--safe-top);
+}
+
+.safe-bottom {
+  padding-bottom: var(--safe-bottom);
+}
+
+.sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 10;
+}
+
+.sticky-col-2 {
+  position: sticky;
+  left: 38px;
+  z-index: 10;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
