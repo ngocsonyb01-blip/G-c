@@ -39,15 +39,13 @@ export const TopAppBar: React.FC = () => {
     >
       <div className="px-4 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 font-black text-sm shadow-xs ${
-              isMenu
-                ? 'bg-white/20 text-white border border-white/25'
-                : 'bg-[#FF1744] text-white'
+          <img
+            src="./app-icon.jpg"
+            alt="Gác"
+            className={`w-9 h-9 rounded-2xl object-cover shrink-0 shadow-xs ${
+              isMenu ? 'ring-2 ring-white/40' : 'ring-1 ring-slate-200'
             }`}
-          >
-            26
-          </div>
+          />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               {activeTab === 'schedule' && activeSheet ? (
