@@ -1,7 +1,6 @@
 import React from 'react';
-import { SHIFTS } from '../../data/constants';
 import { formatShortVNDate, getDayInfo } from '../../domain/date.utils';
-import { getMonthSelectableNames, getPersonName, isSwappedCell } from '../../domain/shift.utils';
+import { getMonthSelectableNames, getPersonName, getSheetShifts, isSwappedCell } from '../../domain/shift.utils';
 import { MonthSheet, Person } from '../../types/duty.types';
 
 interface MonthMatrixTableProps {
@@ -33,6 +32,7 @@ export const MonthMatrixTable: React.FC<MonthMatrixTableProps> = ({
   );
 
   const fitMobile = sheet.days.length <= 7;
+  const shiftList = React.useMemo(() => getSheetShifts(sheet), [sheet]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
@@ -80,7 +80,7 @@ export const MonthMatrixTable: React.FC<MonthMatrixTableProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {SHIFTS.map((sh, sIdx) => (
+            {shiftList.map((sh, sIdx) => (
               <tr key={sh.id} className="hover:bg-emerald-50/30 transition-colors">
                 <td
                   className={`sticky-col border-r border-slate-200/80 font-extrabold whitespace-nowrap text-center ${

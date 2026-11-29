@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, Unlock } from 'lucide-react';
-import { SHIFTS } from '../../data/constants';
 import { formatShortVNDate, getDayInfo } from '../../domain/date.utils';
-import { getMonthSelectableNames } from '../../domain/shift.utils';
+import { getMonthSelectableNames, getSheetShifts } from '../../domain/shift.utils';
 import { useDutyStore } from '../../store/useDutyStore';
 import { BottomSheet } from '../common/BottomSheet';
 
@@ -19,7 +18,7 @@ export const EditCellSheet: React.FC = () => {
     : undefined;
   const day = sheet && editCellTarget ? sheet.days[editCellTarget.dayIdx] : undefined;
   const cell = day && editCellTarget ? day.shifts[editCellTarget.shiftIdx] : undefined;
-  const shiftMeta = editCellTarget ? SHIFTS[editCellTarget.shiftIdx] : undefined;
+  const shiftMeta = editCellTarget ? getSheetShifts(sheet)[editCellTarget.shiftIdx] : undefined;
 
   const [selectedName, setSelectedName] = useState('');
   const [locked, setLocked] = useState(false);

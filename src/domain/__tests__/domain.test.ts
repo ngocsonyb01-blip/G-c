@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SCHEDULES_2026_SEED } from '../../data/schedules2026.seed';
 import { PERSONNEL_SEED } from '../../data/personnel.seed';
 import { formatShortVNDate, formatVNDate, isFriOrSat } from '../date.utils';
-import { normalizeShiftLabel } from '../shift.utils';
+import { generateShiftConfigs, normalizeShiftLabel } from '../shift.utils';
 import { computeFairnessStats } from '../fairness.engine';
 import { formatShortNameFromFull } from '../personnel.utils';
 import { buildFairDays, buildRotatingDays, countShiftsByPerson } from '../scheduler.engine';
@@ -293,5 +293,35 @@ describe('Domain Engines - 2026 Duty Schedule', () => {
     const sonStat = stats.rows.find((r) => r.name === 'Sơn Tk');
     const bacStat = stats.rows.find((r) => r.name === 'Bắc');
     expect(sonStat!.expected).toBeLessThan(bacStat!.expected);
+  });
+
+  it('generateShiftConfigs & buildFairDays hỗ trợ chọn ngày cách quãng và khung giờ ca tùy chỉnh', () => {
+    const customShifts = generateShiftConfigs('19:00', '05:00', 150);
+    expect(customShifts.length).toBe(4);
+    expect(customShifts.map((s) => s.label)).toEqual([
+      '19-21.30',
+      '21.30-00',
+      '00-02.30',
+      '02.30-05',
+    ]);
+
+    const pool = ['Sơn Tk', 'Quân', 'Bắc', 'Tuấn', 'Tùng Th', 'Tú'];
+    const customDates = ['2027-04-02', '2027-04-04', '2027-04-06', '2027-04-08'];
+    const days = buildFairDays(
+      pool,
+      customDates[0],
+      customDates.length,
+      SCHEDULES_2026_SEED,
+      PERSONNEL_SEED,
+      undefined,
+      undefined,
+      customDates,
+      customShifts
+    );
+    expect(days.map((d) => d.date)).toEqual(customDates);
+    days.forEach((d) => {
+      expect(d.shifts.length).toBe(4);
+      expect(new Set(d.shifts.map((c) => c.assigned)).size).toBe(4);
+    });
   });
 });

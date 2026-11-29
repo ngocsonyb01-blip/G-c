@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { SHIFTS } from '../../data/constants';
 import { parseISODate } from '../../domain/date.utils';
-import { getPersonName } from '../../domain/shift.utils';
+import { getPersonName, getSheetShifts } from '../../domain/shift.utils';
 import { MonthSheet } from '../../types/duty.types';
 
 interface MonthCalendarViewProps {
@@ -21,6 +20,7 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
 }) => {
   const [filterName, setFilterName] = useState<string>('');
   const effectiveFilter = filterName || highlightName || '';
+  const shiftList = useMemo(() => getSheetShifts(sheet), [sheet]);
 
   const peopleInMonth = useMemo(() => {
     const set = new Set<string>();
@@ -154,7 +154,7 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
                     }`}
                   >
                     {effectiveFilter && matchedShifts.length > 0
-                      ? SHIFTS[matchedShifts[0].sIdx].label
+                      ? shiftList[matchedShifts[0].sIdx]?.label || ''
                       : `${activeShiftCount} ca`}
                   </span>
                 )}
@@ -181,7 +181,7 @@ export const MonthCalendarView: React.FC<MonthCalendarViewProps> = ({
             </button>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
-            {SHIFTS.map((sh, sIdx) => {
+            {shiftList.map((sh, sIdx) => {
               const cell = selectedDay.shifts[sIdx];
               const isLocked = Boolean(cell?.locked);
               const name = isLocked ? '' : getPersonName(cell);

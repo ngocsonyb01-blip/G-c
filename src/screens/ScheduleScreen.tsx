@@ -267,6 +267,7 @@ export const ScheduleScreen: React.FC = () => {
               key={day.date}
               day={day}
               dayIdx={dayIdx}
+              shiftConfigs={sheet.shiftConfigs}
               isAdmin={isAdmin}
               highlightName={currentUser?.name}
               onEditCell={handleEditCell}

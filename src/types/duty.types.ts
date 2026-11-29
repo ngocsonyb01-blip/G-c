@@ -35,6 +35,8 @@ export interface MonthSheet {
   participants?: string[];
   /** Ngày có mặt gác của từng người trong tháng: { [name]: YYYY-MM-DD[] }. Thiếu key = đủ mọi ngày */
   availability?: Record<string, string[]>;
+  /** Cấu hình khung giờ ca riêng của tháng (nếu khác mặc định 6 ca 18-06) */
+  shiftConfigs?: ShiftMeta[];
   days: DaySchedule[];
 }
 

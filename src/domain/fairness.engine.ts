@@ -82,11 +82,13 @@ export function computeFairnessStats(
         }
 
         const rec = statsMap[name];
-        const sh = SHIFTS[sIdx];
+        const sh = m.shiftConfigs?.[sIdx] || SHIFTS[sIdx];
         if (!sh) return;
 
         rec.total++;
-        rec.shifts[sh.id as ShiftId]++;
+        if (rec.shifts[sh.id as ShiftId] !== undefined) {
+          rec.shifts[sh.id as ShiftId]++;
+        }
         if (sh.period === 'early') rec.early++;
         else rec.late++;
 

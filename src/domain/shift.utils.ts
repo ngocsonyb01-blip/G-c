@@ -1,5 +1,5 @@
 import { SHIFTS } from '../data/constants';
-import { MonthSheet, Person, ShiftCell, ShiftId } from '../types/duty.types';
+import { MonthSheet, Person, ShiftCell, ShiftId, ShiftMeta } from '../types/duty.types';
 
 export function mkShiftCell(assigned: string, actual: string | null = null): ShiftCell {
   const cleanAssigned = assigned || '';
@@ -83,4 +83,75 @@ export function getMonthSelectableNames(
     .filter((p) => p.active)
     .map((p) => p.name)
     .sort((a, b) => a.localeCompare(b, 'vi'));
+}
+
+const SHIFT_COLORS = [
+  '#3b82f6',
+  '#0ea5e9',
+  '#06b6d4',
+  '#6366f1',
+  '#8b5cf6',
+  '#f59e0b',
+  '#10b981',
+  '#ec4899',
+];
+
+function formatCompactTime(totalMinutes: number): string {
+  const mod = ((totalMinutes % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(mod / 60)).padStart(2, '0');
+  const mm = mod % 60;
+  return mm === 0 ? hh : `${hh}.${String(mm).padStart(2, '0')}`;
+}
+
+/**
+ * Tạo danh sách ca gác từ giờ bắt đầu, giờ kết thúc và thời lượng mỗi ca (phút).
+ */
+export function generateShiftConfigs(
+  startHHMM: string,
+  endHHMM: string,
+  shiftMinutes: number
+): ShiftMeta[] {
+  const [sh, sm] = startHHMM.split(':').map(Number);
+  const [eh, em] = endHHMM.split(':').map(Number);
+  if (
+    !Number.isFinite(sh) ||
+    !Number.isFinite(sm) ||
+    !Number.isFinite(eh) ||
+    !Number.isFinite(em)
+  ) {
+    return SHIFTS;
+  }
+  const step = Math.max(30, Math.min(360, shiftMinutes || 120));
+  const startTotal = sh * 60 + sm;
+  let endTotal = eh * 60 + em;
+  if (endTotal <= startTotal) {
+    endTotal += 1440;
+  }
+
+  const result: ShiftMeta[] = [];
+  let cur = startTotal;
+  let idx = 0;
+  while (cur < endTotal && idx < 12) {
+    const next = Math.min(cur + step, endTotal);
+    if (next - cur < 15) break;
+    const label = `${formatCompactTime(cur)}-${formatCompactTime(next)}`;
+    const hourOfDay = Math.floor((((cur % 1440) + 1440) % 1440) / 60);
+    const period = hourOfDay < 12 ? 'late' : 'early';
+    result.push({
+      id: (SHIFTS[idx]?.id || label) as ShiftId,
+      label,
+      period,
+      color: SHIFT_COLORS[idx % SHIFT_COLORS.length],
+    });
+    cur = next;
+    idx++;
+  }
+  return result.length > 0 ? result : SHIFTS;
+}
+
+export function getSheetShifts(sheet?: MonthSheet): ShiftMeta[] {
+  if (sheet?.shiftConfigs && sheet.shiftConfigs.length > 0) {
+    return sheet.shiftConfigs;
+  }
+  return SHIFTS;
 }

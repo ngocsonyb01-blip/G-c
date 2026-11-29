@@ -68,7 +68,9 @@ export const MonthParticipantsSheet: React.FC = () => {
       sheet.days[0].date,
       sheet.days.length,
       sheet.days,
-      availabilityMap
+      availabilityMap,
+      allDates,
+      sheet.shiftConfigs?.length || 6
     );
   }, [sheet, selectedNames, availabilityMap]);
 

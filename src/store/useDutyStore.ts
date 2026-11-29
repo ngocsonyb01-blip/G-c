@@ -27,6 +27,7 @@ import {
   NavTabId,
   Person,
   ScheduleViewMode,
+  ShiftMeta,
   SortByOption,
   ToastMessage,
   ToastType,
@@ -129,8 +130,10 @@ interface DutyStoreState extends AppState {
   confirmCreateNewSheet: (params: {
     monthNum: number;
     year: number;
-    startDate: string;
-    numDays: number;
+    startDate?: string;
+    numDays?: number;
+    selectedDates?: string[];
+    shiftConfigs?: ShiftMeta[];
     mode: 'auto' | 'blank';
     selectedNames?: string[];
   }) => void;
@@ -613,22 +616,55 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     return true;
   },
 
-  confirmCreateNewSheet: ({ monthNum, year, startDate, numDays, mode, selectedNames }) => {
+  confirmCreateNewSheet: ({
+    monthNum,
+    year,
+    startDate,
+    numDays,
+    selectedDates,
+    shiftConfigs,
+    mode,
+    selectedNames,
+  }) => {
     const s = get();
-    if (!s.isAdmin || !startDate) return;
-    const clampedDays = Math.max(1, Math.min(31, numDays || 6));
+    if (!s.isAdmin) return;
+    const sortedDates =
+      selectedDates && selectedDates.length > 0
+        ? [...selectedDates].sort((a, b) => a.localeCompare(b))
+        : undefined;
+    if (!sortedDates && !startDate) return;
+
+    const clampedDays = sortedDates
+      ? sortedDates.length
+      : Math.max(1, Math.min(31, numDays || 6));
+    const effectiveStart = sortedDates ? sortedDates[0] : startDate!;
+    const shiftCount = shiftConfigs && shiftConfigs.length > 0 ? shiftConfigs.length : 6;
+
     const pool =
       selectedNames && selectedNames.length > 0
         ? selectedNames
         : Array.from(getRecentPersonnelPool(s.sheets, s.personnel));
-    if (mode === 'auto' && pool.length < 6) {
-      s.showToast('Chọn tối thiểu 6 người gác để tự cắt đều!', 'warning');
+    if (mode === 'auto' && pool.length < shiftCount) {
+      s.showToast(
+        `Chọn tối thiểu ${shiftCount} người gác để tự cắt đều (${shiftCount} ca/đêm)!`,
+        'warning'
+      );
       return;
     }
     const days =
       mode === 'auto'
-        ? buildFairDays(pool, startDate, clampedDays, s.sheets, s.personnel)
-        : buildBlankDays(startDate, clampedDays);
+        ? buildFairDays(
+            pool,
+            effectiveStart,
+            clampedDays,
+            s.sheets,
+            s.personnel,
+            undefined,
+            undefined,
+            sortedDates,
+            shiftConfigs
+          )
+        : buildBlankDays(effectiveStart, clampedDays, sortedDates, shiftCount);
 
     const baseId = `T${String(monthNum).padStart(2, '0')}_${year}`;
     let uniqueId = baseId;
@@ -644,6 +680,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       name: `Tháng ${String(monthNum).padStart(2, '0')}/${year}`,
       shortName: `T${String(monthNum).padStart(2, '0')}`,
       participants: pool,
+      shiftConfigs: shiftConfigs && shiftConfigs.length > 0 ? shiftConfigs : undefined,
       days,
     };
 
@@ -713,9 +750,20 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       targetSheet?.participants && targetSheet.participants.length >= 6
         ? targetSheet.participants
         : Array.from(getRecentPersonnelPool(s.sheets, s.personnel));
+    const shiftCount = targetSheet?.shiftConfigs?.length || 6;
     const shifts = autoFill
-      ? buildFairDays(pool, dateIso, 1, s.sheets, s.personnel)[0].shifts
-      : Array.from({ length: 6 }, () => mkShiftCell(''));
+      ? buildFairDays(
+          pool,
+          dateIso,
+          1,
+          s.sheets,
+          s.personnel,
+          undefined,
+          targetSheet?.availability,
+          [dateIso],
+          targetSheet?.shiftConfigs
+        )[0].shifts
+      : Array.from({ length: shiftCount }, () => mkShiftCell(''));
 
     const nextSheets = s.sheets.map((m) => {
       if (m.id !== sheetId) return m;
@@ -762,7 +810,10 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       1,
       s.sheets.slice(0, mIdx),
       s.personnel,
-      [targetDay]
+      [targetDay],
+      sheet.availability,
+      [targetDay.date],
+      sheet.shiftConfigs
     );
 
     const nextSheets = s.sheets.map((m) => {
@@ -797,7 +848,9 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       s.sheets.slice(0, mIdx),
       s.personnel,
       sheet.days,
-      sheet.availability
+      sheet.availability,
+      sheet.days.map((d) => d.date),
+      sheet.shiftConfigs
     );
 
     const nextSheets = s.sheets.map((m) => {
@@ -833,7 +886,9 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       s.sheets.slice(0, mIdx),
       s.personnel,
       sheet.days,
-      sheet.availability
+      sheet.availability,
+      sheet.days.map((d) => d.date),
+      sheet.shiftConfigs
     );
 
     const nextSheets = s.sheets.map((m) => {

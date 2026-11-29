@@ -1,5 +1,5 @@
 import { SHIFTS } from '../data/constants';
-import { DaySchedule, MonthSheet, Person, ShiftId } from '../types/duty.types';
+import { DaySchedule, MonthSheet, Person, ShiftMeta } from '../types/duty.types';
 import { addDaysISO, getDayInfo } from './date.utils';
 import { computeFairnessStats } from './fairness.engine';
 import { getPersonName, mkShiftCell } from './shift.utils';
@@ -15,8 +15,8 @@ export interface PersonSchedulerTracker {
   monthExpected?: number;
   draftLate: number;
   draftFriSat: number;
-  draftShifts: Record<ShiftId, number>;
-  shifts: Record<ShiftId, number>;
+  draftShifts: Record<string, number>;
+  shifts: Record<string, number>;
   lastDayIdx: number;
   lastShiftIdx: number;
 }
@@ -117,42 +117,49 @@ export function computeMonthExpectedByPerson(
   startDateIso: string,
   numDays: number,
   existingDays?: DaySchedule[],
-  availability?: Record<string, string[]>
+  availability?: Record<string, string[]>,
+  customDates?: string[],
+  shiftCount = 6
 ): Record<string, number> {
   const expected: Record<string, number> = {};
   pool.forEach((n) => {
     expected[n] = 0;
   });
 
-  for (let dIdx = 0; dIdx < numDays; dIdx++) {
-    const iso = addDaysISO(startDateIso, dIdx);
+  const datesList =
+    customDates && customDates.length > 0
+      ? customDates
+      : Array.from({ length: numDays }, (_, i) => addDaysISO(startDateIso, i));
+
+  datesList.forEach((iso, dIdx) => {
     const lockedCount =
       existingDays?.[dIdx]?.shifts.filter((s) => Boolean(s.locked)).length ?? 0;
-    const openShifts = Math.max(0, 6 - lockedCount);
+    const openShifts = Math.max(0, shiftCount - lockedCount);
     const present = pool.filter((n) => isAvailableOnDate(n, iso, availability));
-    if (present.length === 0) continue;
+    if (present.length === 0) return;
     const share = openShifts / present.length;
     present.forEach((n) => {
       expected[n] += share;
     });
-  }
+  });
   return expected;
 }
 
 /**
  * Sửa các ca bị trùng khung giờ trong cùng tháng bằng cách hoán đổi giữa 2 ngày
- * (giữ nguyên tổng số ca của từng người, tôn trọng ngày có mặt và đảm bảo mỗi đêm vẫn đủ 6 người khác nhau).
+ * (giữ nguyên tổng số ca của từng người, tôn trọng ngày có mặt và đảm bảo mỗi đêm vẫn đủ người khác nhau).
  */
 function repairDuplicateShifts(
   days: DaySchedule[],
-  availability?: Record<string, string[]>
+  availability?: Record<string, string[]>,
+  shiftCount = 6
 ): void {
   const buildCounts = () => {
     const counts: Record<string, number[]> = {};
     days.forEach((d) => {
       d.shifts.forEach((cell, sIdx) => {
         if (!cell.assigned || cell.locked) return;
-        if (!counts[cell.assigned]) counts[cell.assigned] = [0, 0, 0, 0, 0, 0];
+        if (!counts[cell.assigned]) counts[cell.assigned] = new Array(shiftCount).fill(0);
         counts[cell.assigned][sIdx]++;
       });
     });
@@ -165,17 +172,17 @@ function repairDuplicateShifts(
 
     outer: for (let d1 = 0; d1 < days.length; d1++) {
       const setD1 = new Set(days[d1].shifts.map((c) => c.assigned).filter(Boolean));
-      for (let s1 = 0; s1 < 6; s1++) {
+      for (let s1 = 0; s1 < shiftCount; s1++) {
         const c1 = days[d1].shifts[s1];
-        if (!c1.assigned || c1.locked) continue;
+        if (!c1 || !c1.assigned || c1.locked) continue;
         const p1 = c1.assigned;
         if (counts[p1][s1] <= 1) continue;
 
         // Thử đổi trong cùng ngày d1 trước
-        for (let s2 = 0; s2 < 6; s2++) {
+        for (let s2 = 0; s2 < shiftCount; s2++) {
           if (s2 === s1) continue;
           const c2 = days[d1].shifts[s2];
-          if (!c2.assigned || c2.locked) continue;
+          if (!c2 || !c2.assigned || c2.locked) continue;
           const p2 = c2.assigned;
           if (counts[p1][s2] === 0 && counts[p2][s1] === 0) {
             days[d1].shifts[s1] = mkShiftCell(p2);
@@ -190,9 +197,9 @@ function repairDuplicateShifts(
           if (d2 === d1) continue;
           const setD2 = new Set(days[d2].shifts.map((c) => c.assigned).filter(Boolean));
           if (setD2.has(p1)) continue;
-          for (let s2 = 0; s2 < 6; s2++) {
+          for (let s2 = 0; s2 < shiftCount; s2++) {
             const c2 = days[d2].shifts[s2];
-            if (!c2.assigned || c2.locked) continue;
+            if (!c2 || !c2.assigned || c2.locked) continue;
             const p2 = c2.assigned;
             if (setD1.has(p2)) continue;
             if (
@@ -221,13 +228,15 @@ export function pickFairPersonnelForDay(
   dayIdx: number,
   tracker: Record<string, PersonSchedulerTracker>,
   lockedSlots?: boolean[],
-  availability?: Record<string, string[]>
+  availability?: Record<string, string[]>,
+  shiftList: ShiftMeta[] = SHIFTS
 ): DaySchedule {
   const dInfo = getDayInfo(dateIso);
-  const dayShifts = new Array(6);
+  const shiftCount = shiftList.length;
+  const dayShifts = new Array(shiftCount);
   const unlockedIndices: number[] = [];
 
-  for (let sIdx = 0; sIdx < 6; sIdx++) {
+  for (let sIdx = 0; sIdx < shiftCount; sIdx++) {
     if (lockedSlots?.[sIdx]) {
       dayShifts[sIdx] = { assigned: '', actual: '', locked: true };
     } else {
@@ -282,25 +291,25 @@ export function pickFairPersonnelForDay(
   // (3) cân bằng ca sớm/khuya (draftLate, latePct)
   const assignedPeople = findBestSlotAssignment(chosenPeople, unlockedIndices, (person, sIdx) => {
     const t = tracker[person];
-    const sh = SHIFTS[sIdx];
+    const sh = shiftList[sIdx];
     return (
-      t.draftShifts[sh.id] * 10000 +
-      t.shifts[sh.id] * 25 +
+      (t.draftShifts[sh.id] || 0) * 10000 +
+      (t.shifts[sh.id] || 0) * 25 +
       (sh.period === 'late' ? t.draftLate * 8 + t.latePct * 0.12 : 0)
     );
   });
 
   unlockedIndices.forEach((sIdx, pos) => {
     const chosen = assignedPeople[pos];
-    const sh = SHIFTS[sIdx];
+    const sh = shiftList[sIdx];
     dayShifts[sIdx] = mkShiftCell(chosen);
 
     const tc = tracker[chosen];
     tc.draftTotal++;
     if (sh.period === 'late') tc.draftLate++;
     if (dInfo.isWeekend) tc.draftFriSat++;
-    tc.draftShifts[sh.id]++;
-    tc.shifts[sh.id]++;
+    tc.draftShifts[sh.id] = (tc.draftShifts[sh.id] || 0) + 1;
+    tc.shifts[sh.id] = (tc.shifts[sh.id] || 0) + 1;
     tc.lastDayIdx = dayIdx;
     tc.lastShiftIdx = sIdx;
   });
@@ -315,15 +324,25 @@ export function buildFairDays(
   baseSheets: MonthSheet[],
   personnel: Person[] = [],
   existingDays?: DaySchedule[],
-  availability?: Record<string, string[]>
+  availability?: Record<string, string[]>,
+  customDates?: string[],
+  shiftConfigs?: ShiftMeta[]
 ): DaySchedule[] {
+  const shiftList = shiftConfigs && shiftConfigs.length > 0 ? shiftConfigs : SHIFTS;
+  const datesList =
+    customDates && customDates.length > 0
+      ? customDates
+      : Array.from({ length: numDays }, (_, i) => addDaysISO(startDateIso, i));
+
   const baseStats = computeFairnessStats(baseSheets, personnel);
   const monthExpectedMap = computeMonthExpectedByPerson(
     pool,
     startDateIso,
-    numDays,
+    datesList.length,
     existingDays,
-    availability
+    availability,
+    datesList,
+    shiftList.length
   );
 
   const tracker: Record<string, PersonSchedulerTracker> = {};
@@ -340,22 +359,21 @@ export function buildFairDays(
       monthExpected: monthExpectedMap[name] ?? 0,
       draftLate: 0,
       draftFriSat: 0,
-      draftShifts: { '18-20': 0, '20-22': 0, '22-24': 0, '00-02': 0, '02-04': 0, '04-06': 0 },
-      shifts: rec
-        ? { ...rec.shifts }
-        : { '18-20': 0, '20-22': 0, '22-24': 0, '00-02': 0, '02-04': 0, '04-06': 0 },
+      draftShifts: {},
+      shifts: rec ? { ...rec.shifts } : {},
       lastDayIdx: -99,
       lastShiftIdx: -1,
     };
   });
 
   const days: DaySchedule[] = [];
-  for (let dIdx = 0; dIdx < numDays; dIdx++) {
-    const iso = addDaysISO(startDateIso, dIdx);
+  datesList.forEach((iso, dIdx) => {
     const lockedSlots = existingDays?.[dIdx]?.shifts.map((s) => Boolean(s.locked));
-    days.push(pickFairPersonnelForDay(pool, iso, dIdx, tracker, lockedSlots, availability));
-  }
-  repairDuplicateShifts(days, availability);
+    days.push(
+      pickFairPersonnelForDay(pool, iso, dIdx, tracker, lockedSlots, availability, shiftList)
+    );
+  });
+  repairDuplicateShifts(days, availability, shiftList.length);
   return days;
 }
 
@@ -366,15 +384,26 @@ export function buildRotatingDays(
   baseSheets: MonthSheet[],
   personnel: Person[] = [],
   existingDays?: DaySchedule[],
-  availability?: Record<string, string[]>
+  availability?: Record<string, string[]>,
+  customDates?: string[],
+  shiftConfigs?: ShiftMeta[]
 ): DaySchedule[] {
+  const shiftList = shiftConfigs && shiftConfigs.length > 0 ? shiftConfigs : SHIFTS;
+  const shiftCount = shiftList.length;
+  const datesList =
+    customDates && customDates.length > 0
+      ? customDates
+      : Array.from({ length: numDays }, (_, i) => addDaysISO(startDateIso, i));
+
   const stats = computeFairnessStats(baseSheets, personnel);
   const monthExpectedMap = computeMonthExpectedByPerson(
     pool,
     startDateIso,
-    numDays,
+    datesList.length,
     existingDays,
-    availability
+    availability,
+    datesList,
+    shiftCount
   );
   const ordered = [...pool].sort((a, b) => {
     const ra = stats.rows.find((r) => r.name === a);
@@ -385,22 +414,13 @@ export function buildRotatingDays(
   });
 
   const draftTotalByPerson: Record<string, number> = {};
-  const draftShiftsByPerson: Record<string, Record<ShiftId, number>> = {};
-  const histShiftsByPerson: Record<string, Record<ShiftId, number>> = {};
+  const draftShiftsByPerson: Record<string, Record<string, number>> = {};
+  const histShiftsByPerson: Record<string, Record<string, number>> = {};
   ordered.forEach((name) => {
     const rec = stats.rows.find((r) => r.name === name);
     draftTotalByPerson[name] = 0;
-    draftShiftsByPerson[name] = {
-      '18-20': 0,
-      '20-22': 0,
-      '22-24': 0,
-      '00-02': 0,
-      '02-04': 0,
-      '04-06': 0,
-    };
-    histShiftsByPerson[name] = rec
-      ? { ...rec.shifts }
-      : { '18-20': 0, '20-22': 0, '22-24': 0, '00-02': 0, '02-04': 0, '04-06': 0 };
+    draftShiftsByPerson[name] = {};
+    histShiftsByPerson[name] = rec ? { ...rec.shifts } : {};
   });
 
   const hasCustomAvailability = Boolean(
@@ -409,12 +429,11 @@ export function buildRotatingDays(
 
   const days: DaySchedule[] = [];
   let cursor = 0;
-  for (let dIdx = 0; dIdx < numDays; dIdx++) {
-    const iso = addDaysISO(startDateIso, dIdx);
+  datesList.forEach((iso, dIdx) => {
     const lockedSlots = existingDays?.[dIdx]?.shifts.map((s) => Boolean(s.locked));
-    const shifts = new Array(6);
+    const shifts = new Array(shiftCount);
     const unlockedIndices: number[] = [];
-    for (let sIdx = 0; sIdx < 6; sIdx++) {
+    for (let sIdx = 0; sIdx < shiftCount; sIdx++) {
       if (lockedSlots?.[sIdx]) {
         shifts[sIdx] = { assigned: '', actual: '', locked: true };
       } else {
@@ -451,33 +470,40 @@ export function buildRotatingDays(
     }
 
     const assignedPeople = findBestSlotAssignment(chosenPeople, unlockedIndices, (person, sIdx) => {
-      const shId = SHIFTS[sIdx].id;
-      return draftShiftsByPerson[person][shId] * 10000 + histShiftsByPerson[person][shId] * 25;
+      const shId = shiftList[sIdx].id;
+      return (
+        (draftShiftsByPerson[person][shId] || 0) * 10000 +
+        (histShiftsByPerson[person][shId] || 0) * 25
+      );
     });
 
     unlockedIndices.forEach((sIdx, pos) => {
       const person = assignedPeople[pos];
-      const shId = SHIFTS[sIdx].id;
+      const shId = shiftList[sIdx].id;
       draftTotalByPerson[person] = (draftTotalByPerson[person] || 0) + 1;
-      draftShiftsByPerson[person][shId]++;
-      histShiftsByPerson[person][shId]++;
+      draftShiftsByPerson[person][shId] = (draftShiftsByPerson[person][shId] || 0) + 1;
+      histShiftsByPerson[person][shId] = (histShiftsByPerson[person][shId] || 0) + 1;
       shifts[sIdx] = mkShiftCell(person);
     });
 
     days.push({ date: iso, shifts });
-  }
-  repairDuplicateShifts(days, availability);
+  });
+  repairDuplicateShifts(days, availability, shiftCount);
   return days;
 }
 
-export function buildBlankDays(startDateIso: string, numDays: number): DaySchedule[] {
-  const days: DaySchedule[] = [];
-  for (let dIdx = 0; dIdx < numDays; dIdx++) {
-    const iso = addDaysISO(startDateIso, dIdx);
-    days.push({
-      date: iso,
-      shifts: Array.from({ length: 6 }, () => mkShiftCell('')),
-    });
-  }
-  return days;
+export function buildBlankDays(
+  startDateIso: string,
+  numDays: number,
+  customDates?: string[],
+  shiftCount = 6
+): DaySchedule[] {
+  const datesList =
+    customDates && customDates.length > 0
+      ? customDates
+      : Array.from({ length: numDays }, (_, i) => addDaysISO(startDateIso, i));
+  return datesList.map((iso) => ({
+    date: iso,
+    shifts: Array.from({ length: shiftCount }, () => mkShiftCell('')),
+  }));
 }

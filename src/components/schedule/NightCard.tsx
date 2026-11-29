@@ -3,11 +3,12 @@ import { Trash2, Zap } from 'lucide-react';
 import { SHIFTS } from '../../data/constants';
 import { formatShortVNDate, getDayInfo } from '../../domain/date.utils';
 import { getPersonName, isSwappedCell } from '../../domain/shift.utils';
-import { DaySchedule } from '../../types/duty.types';
+import { DaySchedule, ShiftMeta } from '../../types/duty.types';
 
 interface NightCardProps {
   day: DaySchedule;
   dayIdx: number;
+  shiftConfigs?: ShiftMeta[];
   isAdmin: boolean;
   highlightName?: string;
   onEditCell: (dayIdx: number, shiftIdx: number) => void;
@@ -18,6 +19,7 @@ interface NightCardProps {
 export const NightCard: React.FC<NightCardProps> = ({
   day,
   dayIdx,
+  shiftConfigs,
   isAdmin,
   highlightName,
   onEditCell,
@@ -25,6 +27,7 @@ export const NightCard: React.FC<NightCardProps> = ({
   onDeleteDay,
 }) => {
   const dInfo = getDayInfo(day.date);
+  const shiftList = shiftConfigs && shiftConfigs.length > 0 ? shiftConfigs : SHIFTS;
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
@@ -66,9 +69,9 @@ export const NightCard: React.FC<NightCardProps> = ({
         )}
       </div>
 
-      {/* 6 shifts */}
+      {/* Shifts */}
       <div className="divide-y divide-slate-100">
-        {SHIFTS.map((sh, sIdx) => {
+        {shiftList.map((sh, sIdx) => {
           const cell = day.shifts[sIdx];
           const isLocked = Boolean(cell?.locked);
           const activeName = isLocked ? '' : getPersonName(cell);

@@ -64,7 +64,8 @@ function collectUserShifts(sheets: MonthSheet[], personName: string): Map<string
         if (cell.locked) return;
         const effective = getPersonName(cell);
         if (effective === personName || cell.assigned === personName) {
-          const shiftLabel = SHIFTS[sIdx]?.label || `Ca ${sIdx + 1}`;
+          const shiftLabel =
+            m.shiftConfigs?.[sIdx]?.label || SHIFTS[sIdx]?.label || `Ca ${sIdx + 1}`;
           const key = `${d.date}|${sIdx}`;
           map.set(key, {
             key,
