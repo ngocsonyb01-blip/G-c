@@ -135,7 +135,11 @@ interface DutyStoreState extends AppState {
     selectedNames?: string[];
   }) => void;
   deleteCurrentSheet: (sheetId: string) => void;
-  updateMonthParticipants: (sheetId: string, participants: string[]) => void;
+  updateMonthParticipants: (
+    sheetId: string,
+    participants: string[],
+    availability?: Record<string, string[]>
+  ) => void;
   confirmAddDate: (sheetId: string, dateIso: string, autoFill: boolean) => void;
   deleteDay: (sheetId: string, dayIdx: number) => void;
   autoFillSingleDay: (sheetId: string, dayIdx: number) => void;
@@ -671,14 +675,26 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     s.showToast('Đã xóa sheet tháng', 'info');
   },
 
-  updateMonthParticipants: (sheetId, participants) => {
+  updateMonthParticipants: (sheetId, participants, availability) => {
     const s = get();
     if (!s.isAdmin) return;
     const clean = Array.from(new Set(participants)).sort((a, b) =>
       a.localeCompare(b, 'vi')
     );
+    const cleanAvailability: Record<string, string[]> = {};
+    if (availability) {
+      clean.forEach((name) => {
+        if (availability[name]) {
+          cleanAvailability[name] = availability[name];
+        }
+      });
+    }
+    const nextAvailability =
+      Object.keys(cleanAvailability).length > 0 ? cleanAvailability : undefined;
     const nextSheets = s.sheets.map((m) =>
-      m.id === sheetId ? { ...m, participants: clean } : m
+      m.id === sheetId
+        ? { ...m, participants: clean, availability: nextAvailability }
+        : m
     );
     set({ sheets: nextSheets, activeModal: null });
     persist(get);
@@ -780,7 +796,8 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       sheet.days.length,
       s.sheets.slice(0, mIdx),
       s.personnel,
-      sheet.days
+      sheet.days,
+      sheet.availability
     );
 
     const nextSheets = s.sheets.map((m) => {
@@ -815,7 +832,8 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       sheet.days.length,
       s.sheets.slice(0, mIdx),
       s.personnel,
-      sheet.days
+      sheet.days,
+      sheet.availability
     );
 
     const nextSheets = s.sheets.map((m) => {

@@ -129,8 +129,48 @@ export function computeFairnessStats(
     };
 
     seenInMonth.forEach((n) => {
-      if (statsMap[n]) {
-        statsMap[n].monthsActive++;
+      if (!statsMap[n]) return;
+      statsMap[n].monthsActive++;
+      if (m.availability && m.availability[n]) {
+        const availSet = new Set(m.availability[n]);
+        let personExpected = 0;
+        let personDays = 0;
+        m.days.forEach((d) => {
+          if (!availSet.has(d.date)) return;
+          personDays++;
+          const openShifts = d.shifts.filter((c) => !c?.locked).length;
+          let presentCount = 0;
+          seenInMonth.forEach((member) => {
+            const memberAvail = m.availability?.[member];
+            if (!memberAvail || memberAvail.includes(d.date)) {
+              presentCount++;
+            }
+          });
+          if (presentCount > 0) {
+            personExpected += openShifts / presentCount;
+          }
+        });
+        statsMap[n].activeDays += personDays;
+        statsMap[n].expected += personExpected;
+      } else if (m.availability) {
+        // Người có mặt đủ mọi ngày trong tháng có người vắng một số ngày
+        let personExpected = 0;
+        m.days.forEach((d) => {
+          const openShifts = d.shifts.filter((c) => !c?.locked).length;
+          let presentCount = 0;
+          seenInMonth.forEach((member) => {
+            const memberAvail = m.availability?.[member];
+            if (!memberAvail || memberAvail.includes(d.date)) {
+              presentCount++;
+            }
+          });
+          if (presentCount > 0) {
+            personExpected += openShifts / presentCount;
+          }
+        });
+        statsMap[n].activeDays += m.days.length;
+        statsMap[n].expected += personExpected;
+      } else {
         statsMap[n].activeDays += m.days.length;
         statsMap[n].expected += avgInMonth;
       }

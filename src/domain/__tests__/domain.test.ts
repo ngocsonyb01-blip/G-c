@@ -229,4 +229,69 @@ describe('Domain Engines - 2026 Duty Schedule', () => {
     expect(diffOld.removed.length + diffOld.changed.length).toBeGreaterThan(0);
     expect(diffOther.added.length + diffOther.changed.length + diffOther.removed.length).toBe(0);
   });
+
+  it('cắt gác & tính hệ số theo số ngày có mặt từng người (đi sớm hoặc nghỉ giữa kỳ)', () => {
+    const pool = ['Sơn Tk', 'Quân', 'Bắc', 'Tuấn', 'Tùng Th', 'Tú', 'Sơn Th', 'Tùng Ts', 'Tùng Tđ'];
+    const availability: Record<string, string[]> = {
+      'Sơn Tk': ['2027-03-14', '2027-03-15', '2027-03-16'],
+      'Quân': ['2027-03-14', '2027-03-15', '2027-03-19', '2027-03-20'],
+    };
+
+    const fairDays = buildFairDays(
+      pool,
+      '2027-03-14',
+      7,
+      SCHEDULES_2026_SEED,
+      PERSONNEL_SEED,
+      undefined,
+      availability
+    );
+    const rotDays = buildRotatingDays(
+      pool,
+      '2027-03-14',
+      7,
+      SCHEDULES_2026_SEED,
+      PERSONNEL_SEED,
+      undefined,
+      availability
+    );
+
+    [fairDays, rotDays].forEach((days) => {
+      days.forEach((d) => {
+        const names = d.shifts.map((c) => c.assigned);
+        expect(new Set(names).size).toBe(6);
+        if (!availability['Sơn Tk'].includes(d.date)) {
+          expect(names).not.toContain('Sơn Tk');
+        }
+        if (!availability['Quân'].includes(d.date)) {
+          expect(names).not.toContain('Quân');
+        }
+      });
+
+      const counts = countShiftsByPerson(days);
+      expect(counts['Sơn Tk']).toBeGreaterThanOrEqual(1);
+      expect(counts['Sơn Tk']).toBeLessThanOrEqual(3);
+      expect(counts['Quân']).toBeGreaterThanOrEqual(2);
+      expect(counts['Quân']).toBeLessThanOrEqual(4);
+    });
+
+    const stats = computeFairnessStats(
+      [
+        {
+          id: 'T03_2027',
+          monthNum: 3,
+          year: 2027,
+          name: 'Tháng 03/2027',
+          shortName: 'T03',
+          participants: pool,
+          availability,
+          days: fairDays,
+        },
+      ],
+      PERSONNEL_SEED
+    );
+    const sonStat = stats.rows.find((r) => r.name === 'Sơn Tk');
+    const bacStat = stats.rows.find((r) => r.name === 'Bắc');
+    expect(sonStat!.expected).toBeLessThan(bacStat!.expected);
+  });
 });

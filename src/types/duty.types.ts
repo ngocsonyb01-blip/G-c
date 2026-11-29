@@ -33,6 +33,8 @@ export interface MonthSheet {
   shortName: string;
   /** Danh sách tên rút gọn tham gia gác trong tháng (cơ sở cắt gác & tính tháng công tác) */
   participants?: string[];
+  /** Ngày có mặt gác của từng người trong tháng: { [name]: YYYY-MM-DD[] }. Thiếu key = đủ mọi ngày */
+  availability?: Record<string, string[]>;
   days: DaySchedule[];
 }
 
