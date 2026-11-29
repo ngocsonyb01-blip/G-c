@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, Calendar, ChevronDown, LogIn, ShieldCheck } from 'lucide-react';
+import { Bell, ChevronDown, LogIn, ShieldCheck } from 'lucide-react';
 import { useDutyStore } from '../../store/useDutyStore';
 
 export const TopAppBar: React.FC = () => {
@@ -50,9 +50,20 @@ export const TopAppBar: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h1 className="text-[15px] font-extrabold tracking-tight truncate">
-                {tabTitles[activeTab] || 'Chấm Công & Cắt Gác'}
-              </h1>
+              {activeTab === 'schedule' && activeSheet ? (
+                <button
+                  type="button"
+                  onClick={() => openModal('monthPicker')}
+                  className="inline-flex items-center gap-1 text-[15px] font-extrabold tracking-tight text-[#111318] hover:text-[#FF1744] transition-colors truncate"
+                >
+                  <span className="truncate">{activeSheet.name}</span>
+                  <ChevronDown className="w-4 h-4 text-[#FF1744] shrink-0" />
+                </button>
+              ) : (
+                <h1 className="text-[15px] font-extrabold tracking-tight truncate">
+                  {tabTitles[activeTab] || 'Chấm Công & Cắt Gác'}
+                </h1>
+              )}
               <span
                 title={
                   syncStatus === 'synced'
@@ -89,18 +100,6 @@ export const TopAppBar: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {activeTab === 'schedule' && activeSheet && (
-            <button
-              type="button"
-              onClick={() => openModal('monthPicker')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#111318] text-xs font-bold transition-colors"
-            >
-              <Calendar className="w-3.5 h-3.5 text-[#FF1744]" />
-              <span>{activeSheet.shortName}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
-            </button>
-          )}
-
           {currentUser && (
             <button
               type="button"
