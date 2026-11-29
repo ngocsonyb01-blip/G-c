@@ -51,6 +51,15 @@ export interface EditCellTarget {
   shiftIdx: number;
 }
 
+export interface ConfirmDialogState {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: 'danger' | 'warning' | 'primary';
+  onConfirm: () => void;
+}
+
 export interface SchedulerDraftState {
   targetMonthNum: number;
   targetYear: number;
@@ -82,6 +91,7 @@ interface DutyStoreState extends AppState {
   newSheetDefaults: { year: number; monthNum?: number } | null;
   editCellTarget: EditCellTarget | null;
   toast: ToastMessage | null;
+  confirmDialog: ConfirmDialogState | null;
   notifications: AppNotificationItem[];
   syncStatus: CloudSyncStatus;
   schedulerDraft: SchedulerDraftState;
@@ -104,6 +114,8 @@ interface DutyStoreState extends AppState {
   closeModal: () => void;
   showToast: (message: string, type?: ToastType) => void;
   clearToast: () => void;
+  openConfirm: (dialog: ConfirmDialogState) => void;
+  closeConfirm: () => void;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   clearNotifications: () => void;
@@ -315,6 +327,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
   newSheetDefaults: null,
   editCellTarget: null,
   toast: null,
+  confirmDialog: null,
   notifications: initialAuth?.currentUser
     ? loadUserNotifications(initialAuth.currentUser.code)
     : [],
@@ -500,6 +513,8 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
   },
 
   clearToast: () => set({ toast: null }),
+  openConfirm: (dialog) => set({ confirmDialog: dialog }),
+  closeConfirm: () => set({ confirmDialog: null }),
 
   submitAdminLogin: (codeInput) => {
     const s = get();

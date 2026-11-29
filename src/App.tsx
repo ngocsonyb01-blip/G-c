@@ -4,6 +4,7 @@ import { AddDateSheet } from './components/modals/AddDateSheet';
 import { AdminLoginSheet } from './components/modals/AdminLoginSheet';
 import { AdminMenuSheet } from './components/modals/AdminMenuSheet';
 import { ChangePasswordSheet } from './components/modals/ChangePasswordSheet';
+import { ConfirmDialogModal } from './components/modals/ConfirmDialogModal';
 import { EditCellSheet } from './components/modals/EditCellSheet';
 import { MonthParticipantsSheet } from './components/modals/MonthParticipantsSheet';
 import { MonthPickerSheet } from './components/modals/MonthPickerSheet';
@@ -74,6 +75,7 @@ export function App() {
       <PersonnelSheet />
       <MonthParticipantsSheet />
       <NotificationsSheet />
+      <ConfirmDialogModal />
     </AppShell>
   );
 }

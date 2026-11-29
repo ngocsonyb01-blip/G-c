@@ -12,6 +12,7 @@ export const TopAppBar: React.FC = () => {
   const syncStatus = useDutyStore((s) => s.syncStatus);
   const logoutAdmin = useDutyStore((s) => s.logoutAdmin);
   const openModal = useDutyStore((s) => s.openModal);
+  const openConfirm = useDutyStore((s) => s.openConfirm);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -141,9 +142,13 @@ export const TopAppBar: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                if (window.confirm(`Đăng xuất tài khoản ${currentUser.fullName}?`)) {
-                  logoutAdmin();
-                }
+                openConfirm({
+                  title: 'Đăng xuất tài khoản',
+                  message: `Bạn có muốn đăng xuất khỏi tài khoản ${currentUser.fullName}?`,
+                  confirmLabel: 'Đăng xuất',
+                  tone: 'warning',
+                  onConfirm: () => logoutAdmin(),
+                });
               }}
               title="Bấm để đăng xuất"
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all ${

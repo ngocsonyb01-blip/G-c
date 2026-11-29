@@ -29,6 +29,7 @@ export const ScheduleScreen: React.FC = () => {
   const deleteCurrentSheet = useDutyStore((s) => s.deleteCurrentSheet);
   const quickInlineChange = useDutyStore((s) => s.quickInlineChange);
   const showToast = useDutyStore((s) => s.showToast);
+  const openConfirm = useDutyStore((s) => s.openConfirm);
 
   const nextInfo = useMemo(() => getNextMonthInfo(sheets), [sheets]);
   const nextMonthLabel = `T${String(nextInfo.monthNum).padStart(2, '0')}/${nextInfo.year}`;
@@ -87,24 +88,57 @@ export const ScheduleScreen: React.FC = () => {
   const isPastSheet =
     sheet.days.length > 0 && sheet.days.every((d) => d.date < todayIso);
 
-  const confirmPastEdit = (dayDate?: string, actionLabel?: string): boolean => {
-    if (!isAdmin) return true;
-    if (dayDate) {
-      if (dayDate >= todayIso) return true;
-      return window.confirm(
-        `⚠️ CẢNH BÁO: Ngày ${formatVNDate(dayDate)} là lịch gác ĐÃ QUA!\n\nBạn có chắc chắn muốn ${actionLabel || 'sửa đổi ngày gác này'} không?`
-      );
+  const runWithPastCheck = (
+    dayDate: string | undefined,
+    title: string,
+    normalMessage: string | null,
+    actionLabel: string,
+    tone: 'primary' | 'warning' | 'danger',
+    onConfirm: () => void
+  ) => {
+    if (isAdmin && dayDate && dayDate < todayIso) {
+      openConfirm({
+        title: 'Cảnh báo sửa lịch đã qua',
+        message: `Ngày ${formatVNDate(dayDate)} là lịch gác ĐÃ QUA!\n\nBạn có chắc chắn muốn ${actionLabel} không?`,
+        confirmLabel: 'Tiếp tục',
+        tone: 'warning',
+        onConfirm,
+      });
+      return;
     }
-    if (!isPastSheet) return true;
-    return window.confirm(
-      `⚠️ CẢNH BÁO: ${sheet.name} là lịch gác ĐÃ QUA!\n\nBạn có chắc chắn muốn ${actionLabel || 'thực hiện thao tác này'} không?`
-    );
+    if (isAdmin && !dayDate && isPastSheet) {
+      openConfirm({
+        title: 'Cảnh báo sửa lịch đã qua',
+        message: `${sheet.name} là lịch gác ĐÃ QUA!\n\nBạn có chắc chắn muốn ${actionLabel} không?`,
+        confirmLabel: 'Tiếp tục',
+        tone: 'warning',
+        onConfirm,
+      });
+      return;
+    }
+    if (normalMessage) {
+      openConfirm({
+        title,
+        message: normalMessage,
+        confirmLabel: tone === 'danger' ? 'Xóa' : 'Xác nhận',
+        tone,
+        onConfirm,
+      });
+      return;
+    }
+    onConfirm();
   };
 
   const handleEditCell = (dayIdx: number, shiftIdx: number) => {
     const targetDay = sheet.days[dayIdx];
-    if (!confirmPastEdit(targetDay?.date, 'chỉnh sửa ca gác này')) return;
-    openModal('editCell', { monthId: sheet.id, dayIdx, shiftIdx });
+    runWithPastCheck(
+      targetDay?.date,
+      'Chỉnh sửa ca gác',
+      null,
+      'chỉnh sửa ca gác này',
+      'warning',
+      () => openModal('editCell', { monthId: sheet.id, dayIdx, shiftIdx })
+    );
   };
 
   return (
@@ -133,36 +167,34 @@ export const ScheduleScreen: React.FC = () => {
         onChangeViewMode={setScheduleViewMode}
         onToggleQuickEdit={toggleQuickEditMode}
         onAutoFillSheet={() => {
-          if (isPastSheet) {
-            if (!confirmPastEdit(undefined, `tự cắt đều lại toàn bộ ${sheet.name}`)) return;
-            autoFillCurrentSheet(sheet.id);
-            return;
-          }
-          if (
-            window.confirm(
-              `Tự cắt đều ${sheet.days.length} đêm cho ${sheet.name}?`
-            )
-          ) {
-            autoFillCurrentSheet(sheet.id);
-          }
+          runWithPastCheck(
+            undefined,
+            'Tự cắt đều lịch gác',
+            `Tự cắt đều ${sheet.days.length} đêm cho ${sheet.name}?`,
+            `tự cắt đều lại toàn bộ ${sheet.name}`,
+            'primary',
+            () => autoFillCurrentSheet(sheet.id)
+          );
         }}
         onRotateSheet={() => {
-          if (isPastSheet) {
-            if (!confirmPastEdit(undefined, `xếp xoay vòng lại toàn bộ ${sheet.name}`)) return;
-            rotateCurrentSheet(sheet.id);
-            return;
-          }
-          if (
-            window.confirm(
-              `Xếp xoay vòng ${sheet.days.length} đêm cho ${sheet.name}?`
-            )
-          ) {
-            rotateCurrentSheet(sheet.id);
-          }
+          runWithPastCheck(
+            undefined,
+            'Xếp xoay vòng lịch gác',
+            `Xếp xoay vòng ${sheet.days.length} đêm cho ${sheet.name}?`,
+            `xếp xoay vòng lại toàn bộ ${sheet.name}`,
+            'primary',
+            () => rotateCurrentSheet(sheet.id)
+          );
         }}
         onAddDate={() => {
-          if (!confirmPastEdit(undefined, `thêm ngày gác vào ${sheet.name}`)) return;
-          openModal('addDate');
+          runWithPastCheck(
+            undefined,
+            'Thêm ngày gác',
+            null,
+            `thêm ngày gác vào ${sheet.name}`,
+            'warning',
+            () => openModal('addDate')
+          );
         }}
         onAddNextMonth={() => {
           if (!isAdmin) {
@@ -173,18 +205,24 @@ export const ScheduleScreen: React.FC = () => {
           openModal('newSheet');
         }}
         onEditParticipants={() => {
-          if (!confirmPastEdit(undefined, `sửa quân số công tác của ${sheet.name}`)) return;
-          openModal('monthParticipants');
+          runWithPastCheck(
+            undefined,
+            'Sửa quân số tháng',
+            null,
+            `sửa quân số công tác của ${sheet.name}`,
+            'warning',
+            () => openModal('monthParticipants')
+          );
         }}
         onDeleteSheet={() => {
-          if (isPastSheet) {
-            if (!confirmPastEdit(undefined, `xóa toàn bộ ${sheet.name}`)) return;
-            deleteCurrentSheet(sheet.id);
-            return;
-          }
-          if (window.confirm(`Xóa toàn bộ ${sheet.name}?`)) {
-            deleteCurrentSheet(sheet.id);
-          }
+          runWithPastCheck(
+            undefined,
+            `Xóa ${sheet.name}`,
+            `Bạn có chắc chắn muốn xóa toàn bộ ${sheet.name}?`,
+            `xóa toàn bộ ${sheet.name}`,
+            'danger',
+            () => deleteCurrentSheet(sheet.id)
+          );
         }}
       />
 
@@ -210,8 +248,14 @@ export const ScheduleScreen: React.FC = () => {
           onEditCell={handleEditCell}
           onQuickInlineChange={(dIdx, sIdx, newName) => {
             const targetDay = sheet.days[dIdx];
-            if (!confirmPastEdit(targetDay?.date, 'đổi người gác trực tiếp')) return;
-            quickInlineChange(sheet.id, dIdx, sIdx, newName);
+            runWithPastCheck(
+              targetDay?.date,
+              'Đổi người gác',
+              null,
+              'đổi người gác trực tiếp',
+              'warning',
+              () => quickInlineChange(sheet.id, dIdx, sIdx, newName)
+            );
           }}
         />
       )}
@@ -228,19 +272,25 @@ export const ScheduleScreen: React.FC = () => {
               onEditCell={handleEditCell}
               onAutoFillDay={(dIdx) => {
                 const targetDay = sheet.days[dIdx];
-                if (!confirmPastEdit(targetDay?.date, 'tự cắt đều lại ngày gác này')) return;
-                autoFillSingleDay(sheet.id, dIdx);
+                runWithPastCheck(
+                  targetDay?.date,
+                  'Tự cắt đều ngày gác',
+                  null,
+                  'tự cắt đều lại ngày gác này',
+                  'warning',
+                  () => autoFillSingleDay(sheet.id, dIdx)
+                );
               }}
               onDeleteDay={(dIdx) => {
                 const targetDay = sheet.days[dIdx];
-                if (targetDay && targetDay.date < todayIso) {
-                  if (!confirmPastEdit(targetDay.date, 'xóa ngày gác này')) return;
-                  deleteDay(sheet.id, dIdx);
-                  return;
-                }
-                if (window.confirm('Xóa đêm gác này?')) {
-                  deleteDay(sheet.id, dIdx);
-                }
+                runWithPastCheck(
+                  targetDay?.date,
+                  'Xóa đêm gác',
+                  'Bạn có chắc chắn muốn xóa đêm gác này?',
+                  'xóa ngày gác này',
+                  'danger',
+                  () => deleteDay(sheet.id, dIdx)
+                );
               }}
             />
           ))}

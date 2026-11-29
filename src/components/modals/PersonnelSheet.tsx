@@ -13,6 +13,7 @@ export const PersonnelSheet: React.FC = () => {
   const togglePersonExemptFriSat = useDutyStore((s) => s.togglePersonExemptFriSat);
   const deletePerson = useDutyStore((s) => s.deletePerson);
   const mergePersonnel = useDutyStore((s) => s.mergePersonnel);
+  const openConfirm = useDutyStore((s) => s.openConfirm);
 
   const [newName, setNewName] = useState('');
   const [mergeFrom, setMergeFrom] = useState(() =>
@@ -90,9 +91,13 @@ export const PersonnelSheet: React.FC = () => {
             type="button"
             onClick={() => {
               if (mergeFrom && mergeTo && mergeFrom !== mergeTo) {
-                if (window.confirm(`Gộp toàn bộ ca của "${mergeFrom}" sang "${mergeTo}"?`)) {
-                  mergePersonnel(mergeFrom, mergeTo);
-                }
+                openConfirm({
+                  title: 'Gộp tên quân số',
+                  message: `Gộp toàn bộ ca của "${mergeFrom}" sang "${mergeTo}"?`,
+                  confirmLabel: 'Gộp ngay',
+                  tone: 'warning',
+                  onConfirm: () => mergePersonnel(mergeFrom, mergeTo),
+                });
               }
             }}
             className="px-2.5 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold shrink-0"
@@ -149,14 +154,17 @@ export const PersonnelSheet: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      if (
-                        cnt === 0 ||
-                        window.confirm(
-                          `Xóa "${p.name}" khỏi danh sách? Dữ liệu đã gác từ trước (${cnt} ca) vẫn được giữ nguyên.`
-                        )
-                      ) {
+                      if (cnt === 0) {
                         deletePerson(p.name);
+                        return;
                       }
+                      openConfirm({
+                        title: `Xóa "${p.name}"`,
+                        message: `Xóa "${p.name}" khỏi danh sách? Dữ liệu đã gác từ trước (${cnt} ca) vẫn được giữ nguyên.`,
+                        confirmLabel: 'Xóa',
+                        tone: 'danger',
+                        onConfirm: () => deletePerson(p.name),
+                      });
                     }}
                     className="px-2 py-0.5 rounded-lg bg-rose-100 text-[#FF1744] font-bold"
                   >
