@@ -25,6 +25,17 @@ export const StatsScreen: React.FC = () => {
     [stats.activeRows, summarySortBy]
   );
 
+  const detailSections = useMemo(() => {
+    const activeSet = new Set(personnel.filter((p) => p.active).map((p) => p.name));
+    const activeGroup = sortedRows.filter((r) => activeSet.has(r.name));
+    const inactiveGroup = sortedRows.filter((r) => !activeSet.has(r.name));
+    if (inactiveGroup.length === 0) return undefined;
+    return [
+      { title: `Đang công tác (${activeGroup.length})`, rows: activeGroup },
+      { title: `Đã tắt / Không gác (${inactiveGroup.length})`, rows: inactiveGroup },
+    ];
+  }, [sortedRows, personnel]);
+
   const chartRows = useMemo(
     () =>
       sortStatRows(
@@ -102,6 +113,7 @@ export const StatsScreen: React.FC = () => {
         </div>
         <StatsDetailList
           rows={sortedRows}
+          sections={detailSections}
           personnel={personnel}
           showMonthsActive={scope === 'all'}
         />

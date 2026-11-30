@@ -15,7 +15,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         <Toast />
         <main
           style={{
-            paddingTop: 'calc(68px + var(--safe-top))',
+            paddingTop: 'calc(60px + var(--safe-top))',
             paddingBottom: 'calc(96px + var(--safe-bottom))',
           }}
           className="flex-1"
