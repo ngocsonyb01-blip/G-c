@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { useDutyStore } from '../../store/useDutyStore';
 import { BottomSheet } from '../common/BottomSheet';
@@ -27,6 +27,15 @@ export const MonthPickerSheet: React.FC = () => {
   }, [sheets]);
 
   const [selectedYear, setSelectedYear] = useState<number>(activeSheet?.year || 2026);
+  const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didLongPressRef = useRef(false);
+
+  const clearLongPress = () => {
+    if (longPressRef.current) {
+      clearTimeout(longPressRef.current);
+      longPressRef.current = null;
+    }
+  };
 
   useEffect(() => {
     if (activeModal === 'monthPicker' && activeSheet) {
@@ -47,7 +56,11 @@ export const MonthPickerSheet: React.FC = () => {
       open={activeModal === 'monthPicker'}
       onClose={closeModal}
       title="Chọn năm & tháng lịch gác"
-      subtitle={`Năm ${selectedYear} • Đủ 12 tháng`}
+      subtitle={
+        isAdmin
+          ? `Năm ${selectedYear} • Chạm để xem, nhấn giữ tháng để đổi ngày gác`
+          : `Năm ${selectedYear} • Đủ 12 tháng`
+      }
     >
       <div className="p-4 space-y-3.5">
         {/* Year selector tabs */}
@@ -95,11 +108,31 @@ export const MonthPickerSheet: React.FC = () => {
                 <button
                   key={m.id}
                   type="button"
+                  onPointerDown={() => {
+                    if (!isAdmin) return;
+                    didLongPressRef.current = false;
+                    clearLongPress();
+                    longPressRef.current = setTimeout(() => {
+                      didLongPressRef.current = true;
+                      setActiveSheet(m.id);
+                      openModal('changeDates');
+                    }, 500);
+                  }}
+                  onPointerUp={clearLongPress}
+                  onPointerLeave={clearLongPress}
+                  onPointerCancel={clearLongPress}
+                  onContextMenu={(e) => {
+                    if (isAdmin) e.preventDefault();
+                  }}
                   onClick={() => {
+                    if (didLongPressRef.current) {
+                      didLongPressRef.current = false;
+                      return;
+                    }
                     setActiveSheet(m.id);
                     closeModal();
                   }}
-                  className={`p-3 rounded-2xl border text-left transition-all relative ${
+                  className={`p-3 rounded-2xl border text-left transition-all relative select-none ${
                     isAct
                       ? 'bg-[#FF1744] text-white border-[#FF1744] shadow-md'
                       : 'bg-slate-50 border-slate-200 text-[#111318] hover:bg-slate-100'

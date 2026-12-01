@@ -2,6 +2,8 @@ import React from 'react';
 import {
   CalendarPlus,
   CalendarRange,
+  Check,
+  Pencil,
   Plus,
   RefreshCw,
   Trash2,
@@ -12,11 +14,13 @@ import { ScheduleViewMode } from '../../types/duty.types';
 
 interface ModeBannerProps {
   isAdmin: boolean;
+  quickEditMode: boolean;
   viewMode: ScheduleViewMode;
   canDeleteSheet: boolean;
   nextMonthLabel: string;
   participantCount: number;
   onChangeViewMode: (mode: ScheduleViewMode) => void;
+  onToggleQuickEdit: () => void;
   onAutoFillSheet: () => void;
   onRotateSheet: () => void;
   onAddDate: () => void;
@@ -28,11 +32,13 @@ interface ModeBannerProps {
 
 export const ModeBanner: React.FC<ModeBannerProps> = ({
   isAdmin,
+  quickEditMode,
   viewMode,
   canDeleteSheet,
   nextMonthLabel,
   participantCount,
   onChangeViewMode,
+  onToggleQuickEdit,
   onAutoFillSheet,
   onRotateSheet,
   onAddDate,
@@ -135,6 +141,26 @@ export const ModeBanner: React.FC<ModeBannerProps> = ({
                 {participantCount}
               </span>
             </button>
+
+            {viewMode === 'matrix' && (
+              <button
+                type="button"
+                onClick={onToggleQuickEdit}
+                title={quickEditMode ? 'Tắt sửa nhanh' : 'Bật sửa nhanh'}
+                aria-label={quickEditMode ? 'Tắt sửa nhanh' : 'Bật sửa nhanh'}
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors ${
+                  quickEditMode
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {quickEditMode ? (
+                  <Check className="w-4 h-4" />
+                ) : (
+                  <Pencil className="w-4 h-4" />
+                )}
+              </button>
+            )}
           </div>
 
           {canDeleteSheet && (
