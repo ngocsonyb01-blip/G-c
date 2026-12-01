@@ -784,39 +784,69 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     const s = get();
     if (!s.isAdmin) return;
     const target = s.sheets.find((m) => m.id === sheetId);
-    if (!target || nextDates.length !== target.days.length) return;
-    const cleanDates = nextDates.map((d) => d.trim());
-    if (cleanDates.some((d) => !d) || new Set(cleanDates).size !== cleanDates.length) {
-      s.showToast('Các ngày gác không được để trống hoặc trùng nhau!', 'warning');
+    if (!target) return;
+    const cleanDates = Array.from(
+      new Set(nextDates.map((d) => d.trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
+    if (cleanDates.length === 0) {
+      s.showToast('Hãy chọn ít nhất 1 ngày gác trên lịch!', 'warning');
       return;
     }
 
+    const oldByDate = new Map(target.days.map((d) => [d.date, d]));
+    const keptSet = new Set(cleanDates.filter((d) => oldByDate.has(d)));
+    const removedDays = target.days.filter((d) => !keptSet.has(d.date));
+    const addedDates = cleanDates.filter((d) => !oldByDate.has(d));
+
     const dateMap = new Map<string, string>();
-    target.days.forEach((d, idx) => {
-      dateMap.set(d.date, cleanDates[idx]);
+    keptSet.forEach((d) => dateMap.set(d, d));
+
+    const shiftCount = target.shiftConfigs?.length || 6;
+    const nextDaysMap = new Map<string, DaySchedule>();
+    keptSet.forEach((d) => nextDaysMap.set(d, oldByDate.get(d)!));
+
+    addedDates.forEach((newIso, idx) => {
+      const donor = removedDays[idx];
+      if (donor) {
+        dateMap.set(donor.date, newIso);
+        nextDaysMap.set(newIso, { ...donor, date: newIso });
+      } else {
+        nextDaysMap.set(newIso, {
+          date: newIso,
+          shifts: Array.from({ length: shiftCount }, () => mkShiftCell('')),
+        });
+      }
     });
+
+    const remappedDays = cleanDates.map((d) => nextDaysMap.get(d)!);
 
     const nextSheets = s.sheets.map((m) => {
       if (m.id !== sheetId) return m;
-      const remappedDays = m.days
-        .map((d, idx) => ({ ...d, date: cleanDates[idx] }))
-        .sort((a, b) => a.date.localeCompare(b.date));
-
       let nextAvail = m.availability;
       if (m.availability) {
         nextAvail = {};
         Object.entries(m.availability).forEach(([person, dates]) => {
-          nextAvail![person] = dates
-            .map((oldIso) => dateMap.get(oldIso) || oldIso)
+          const mapped = dates
+            .map((oldIso) => dateMap.get(oldIso))
+            .filter((d): d is string => Boolean(d))
             .sort((a, b) => a.localeCompare(b));
+          if (mapped.length > 0 && mapped.length < remappedDays.length) {
+            nextAvail![person] = mapped;
+          }
         });
+        if (Object.keys(nextAvail).length === 0) {
+          nextAvail = undefined;
+        }
       }
       return { ...m, days: remappedDays, availability: nextAvail };
     });
 
     set({ sheets: nextSheets, activeModal: null });
     persist(get);
-    s.showToast(`Đã cập nhật ngày gác ${target.name}`, 'success');
+    s.showToast(
+      `Đã cập nhật ${remappedDays.length} ngày gác cho ${target.name}`,
+      'success'
+    );
   },
 
   deleteDay: (sheetId, dayIdx) => {
