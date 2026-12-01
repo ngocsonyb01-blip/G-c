@@ -196,6 +196,16 @@ export const ScheduleScreen: React.FC = () => {
             () => openModal('addDate')
           );
         }}
+        onChangeDates={() => {
+          runWithPastCheck(
+            undefined,
+            'Đổi ngày gác',
+            null,
+            `đổi ngày gác của ${sheet.name}`,
+            'warning',
+            () => openModal('changeDates')
+          );
+        }}
         onAddNextMonth={() => {
           if (!isAdmin) {
             showToast('Đăng nhập Admin để thêm lịch tháng mới!', 'warning');

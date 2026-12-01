@@ -3,6 +3,7 @@ import { AppShell } from './components/layout/AppShell';
 import { AddDateSheet } from './components/modals/AddDateSheet';
 import { AdminLoginSheet } from './components/modals/AdminLoginSheet';
 import { AdminMenuSheet } from './components/modals/AdminMenuSheet';
+import { ChangeDatesSheet } from './components/modals/ChangeDatesSheet';
 import { ChangePasswordSheet } from './components/modals/ChangePasswordSheet';
 import { ConfirmDialogModal } from './components/modals/ConfirmDialogModal';
 import { EditCellSheet } from './components/modals/EditCellSheet';
@@ -75,6 +76,7 @@ export function App() {
       <PersonnelSheet />
       <MonthParticipantsSheet />
       <NotificationsSheet />
+      <ChangeDatesSheet />
       <ConfirmDialogModal />
     </AppShell>
   );

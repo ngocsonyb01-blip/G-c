@@ -44,7 +44,8 @@ export type ActiveModalType =
   | 'addDate'
   | 'personnel'
   | 'monthParticipants'
-  | 'notifications';
+  | 'notifications'
+  | 'changeDates';
 
 export interface EditCellTarget {
   monthId: string;
@@ -144,6 +145,7 @@ interface DutyStoreState extends AppState {
     availability?: Record<string, string[]>
   ) => void;
   confirmAddDate: (sheetId: string, dateIso: string, autoFill: boolean) => void;
+  updateSheetDates: (sheetId: string, nextDates: string[]) => void;
   deleteDay: (sheetId: string, dayIdx: number) => void;
   autoFillSingleDay: (sheetId: string, dayIdx: number) => void;
   autoFillCurrentSheet: (sheetId: string) => void;
@@ -776,6 +778,45 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     set({ sheets: nextSheets, activeModal: null });
     persist(get);
     s.showToast(`Đã thêm đêm ${formatShortVNDate(dateIso)}`, 'success');
+  },
+
+  updateSheetDates: (sheetId, nextDates) => {
+    const s = get();
+    if (!s.isAdmin) return;
+    const target = s.sheets.find((m) => m.id === sheetId);
+    if (!target || nextDates.length !== target.days.length) return;
+    const cleanDates = nextDates.map((d) => d.trim());
+    if (cleanDates.some((d) => !d) || new Set(cleanDates).size !== cleanDates.length) {
+      s.showToast('Các ngày gác không được để trống hoặc trùng nhau!', 'warning');
+      return;
+    }
+
+    const dateMap = new Map<string, string>();
+    target.days.forEach((d, idx) => {
+      dateMap.set(d.date, cleanDates[idx]);
+    });
+
+    const nextSheets = s.sheets.map((m) => {
+      if (m.id !== sheetId) return m;
+      const remappedDays = m.days
+        .map((d, idx) => ({ ...d, date: cleanDates[idx] }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      let nextAvail = m.availability;
+      if (m.availability) {
+        nextAvail = {};
+        Object.entries(m.availability).forEach(([person, dates]) => {
+          nextAvail![person] = dates
+            .map((oldIso) => dateMap.get(oldIso) || oldIso)
+            .sort((a, b) => a.localeCompare(b));
+        });
+      }
+      return { ...m, days: remappedDays, availability: nextAvail };
+    });
+
+    set({ sheets: nextSheets, activeModal: null });
+    persist(get);
+    s.showToast(`Đã cập nhật ngày gác ${target.name}`, 'success');
   },
 
   deleteDay: (sheetId, dayIdx) => {

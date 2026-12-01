@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   CalendarPlus,
+  CalendarRange,
   Check,
   Pencil,
   Plus,
@@ -23,6 +24,7 @@ interface ModeBannerProps {
   onAutoFillSheet: () => void;
   onRotateSheet: () => void;
   onAddDate: () => void;
+  onChangeDates: () => void;
   onAddNextMonth: () => void;
   onEditParticipants: () => void;
   onDeleteSheet: () => void;
@@ -40,6 +42,7 @@ export const ModeBanner: React.FC<ModeBannerProps> = ({
   onAutoFillSheet,
   onRotateSheet,
   onAddDate,
+  onChangeDates,
   onAddNextMonth,
   onEditParticipants,
   onDeleteSheet,
@@ -114,6 +117,16 @@ export const ModeBanner: React.FC<ModeBannerProps> = ({
               className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center hover:bg-emerald-100 transition-colors"
             >
               <Plus className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onChangeDates}
+              title="Đổi ngày gác"
+              aria-label="Đổi ngày gác"
+              className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-center hover:bg-slate-100 transition-colors"
+            >
+              <CalendarRange className="w-4 h-4 text-[#FF1744]" />
             </button>
 
             <button
