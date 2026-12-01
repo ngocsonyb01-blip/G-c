@@ -33,7 +33,7 @@ export const ConfirmDialogModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px] overscroll-contain touch-none"
       onClick={closeConfirm}
     >
       <div

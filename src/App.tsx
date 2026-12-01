@@ -22,20 +22,65 @@ import { useDutyStore } from './store/useDutyStore';
 export function App() {
   const activeTab = useDutyStore((s) => s.activeTab);
   const currentUser = useDutyStore((s) => s.currentUser);
+  const activeModal = useDutyStore((s) => s.activeModal);
+  const confirmDialog = useDutyStore((s) => s.confirmDialog);
   const initCloudSync = useDutyStore((s) => s.initCloudSync);
+
+  const isOverlayOpen = Boolean(activeModal) || Boolean(confirmDialog);
 
   const scrollPositionsRef = useRef<Record<string, number>>({});
   const isRestoringScrollRef = useRef(false);
+  const isOverlayOpenRef = useRef(isOverlayOpen);
+  isOverlayOpenRef.current = isOverlayOpen;
 
   useEffect(() => {
     const unsubscribe = initCloudSync();
     return unsubscribe;
   }, [initCloudSync]);
 
+  // Khóa cuộn trang nền khi có cửa sổ/modal đang mở (hỗ trợ cả iOS Safari & Android)
+  useLayoutEffect(() => {
+    if (!isOverlayOpen) return;
+    const scrollY = window.scrollY;
+    const htmlStyle = document.documentElement.style;
+    const bodyStyle = document.body.style;
+
+    const prevHtmlOverflow = htmlStyle.overflow;
+    const prevBodyOverflow = bodyStyle.overflow;
+    const prevPosition = bodyStyle.position;
+    const prevTop = bodyStyle.top;
+    const prevLeft = bodyStyle.left;
+    const prevRight = bodyStyle.right;
+    const prevWidth = bodyStyle.width;
+
+    htmlStyle.overflow = 'hidden';
+    bodyStyle.overflow = 'hidden';
+    bodyStyle.position = 'fixed';
+    bodyStyle.top = `-${scrollY}px`;
+    bodyStyle.left = '0';
+    bodyStyle.right = '0';
+    bodyStyle.width = '100%';
+
+    return () => {
+      htmlStyle.overflow = prevHtmlOverflow;
+      bodyStyle.overflow = prevBodyOverflow;
+      bodyStyle.position = prevPosition;
+      bodyStyle.top = prevTop;
+      bodyStyle.left = prevLeft;
+      bodyStyle.right = prevRight;
+      bodyStyle.width = prevWidth;
+      isRestoringScrollRef.current = true;
+      window.scrollTo(0, scrollY);
+      requestAnimationFrame(() => {
+        isRestoringScrollRef.current = false;
+      });
+    };
+  }, [isOverlayOpen]);
+
   // Ghi nhớ vị trí cuộn riêng cho từng tab
   useEffect(() => {
     const handleScroll = () => {
-      if (isRestoringScrollRef.current) return;
+      if (isRestoringScrollRef.current || isOverlayOpenRef.current) return;
       scrollPositionsRef.current[activeTab] = window.scrollY;
     };
     window.addEventListener('scroll', handleScroll, { passive: true });

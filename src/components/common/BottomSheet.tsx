@@ -66,8 +66,12 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 backdrop-blur-[2px] backdrop-animate p-2.5 sm:p-3 safe-bottom">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 backdrop-blur-[2px] backdrop-animate p-2.5 sm:p-3 safe-bottom overscroll-contain"
+    >
       <div
+        onClick={(e) => e.stopPropagation()}
         style={{
           transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
           transition: isDraggingRef.current ? 'none' : 'transform 0.22s ease-out',
@@ -108,7 +112,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           )}
         </div>
 
-        <div className="overflow-y-auto flex-1">{children}</div>
+        <div className="overflow-y-auto overscroll-contain flex-1">{children}</div>
       </div>
     </div>
   );
