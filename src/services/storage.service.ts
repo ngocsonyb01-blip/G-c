@@ -197,6 +197,20 @@ export const storageService = {
     return fresh;
   },
 
+  async fetchRemoteUpdatedAt(): Promise<string | null> {
+    try {
+      const { data, error } = await supabase
+        .from(CLOUD_TABLE)
+        .select('updated_at')
+        .eq('id', CLOUD_ROW_ID)
+        .maybeSingle();
+      if (error || !data) return null;
+      return (data as { updated_at?: string }).updated_at || null;
+    } catch {
+      return null;
+    }
+  },
+
   async fetchRemoteState(): Promise<AppState | null> {
     try {
       const { data, error } = await supabase

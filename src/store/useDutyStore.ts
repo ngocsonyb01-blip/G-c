@@ -357,61 +357,90 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       void notificationService.init();
     }
 
+    let lastKnownUpdatedAt: string | null = null;
+    let isSyncingNow = false;
+
     const syncFromRemote = () => {
+      if (isSyncingNow) return;
+      isSyncingNow = true;
       set({ syncStatus: 'syncing' });
-      storageService.fetchRemoteState().then((remote) => {
-        if (remote) {
-          const curUser = get().currentUser;
-          const refreshedAuth = curUser
-            ? resolveAuthByCode(curUser.code, remote.personnel, remote.adminPass)
-            : null;
-          const activeUser = refreshedAuth?.currentUser ?? curUser;
+      storageService
+        .fetchRemoteState()
+        .then((remote) => {
+          if (remote) {
+            const curUser = get().currentUser;
+            const refreshedAuth = curUser
+              ? resolveAuthByCode(curUser.code, remote.personnel, remote.adminPass)
+              : null;
+            const activeUser = refreshedAuth?.currentUser ?? curUser;
 
-          if (activeUser) {
-            const seenSnap = loadUserSeenSnapshot(activeUser.code);
-            if (seenSnap) {
-              const diff = diffUserSnapshot(seenSnap, remote.sheets, activeUser.name);
-              const totalChanges =
-                diff.added.length + diff.changed.length + diff.removed.length;
-              if (totalChanges > 0) {
-                void notificationService
-                  .notifyScheduleChange(activeUser.name, diff)
-                  .then((notif) => {
-                    if (!notif) return;
-                    const newItem: AppNotificationItem = {
-                      id: `n_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                      title: notif.title,
-                      body: notif.body,
-                      createdAt: new Date().toISOString(),
-                      read: false,
-                    };
-                    const nextInbox = [newItem, ...get().notifications].slice(0, 50);
-                    saveUserNotifications(activeUser.code, nextInbox);
-                    set({ notifications: nextInbox });
-                    get().showToast(`${notif.title}: ${notif.body}`, 'info');
-                  });
+            if (activeUser) {
+              const seenSnap = loadUserSeenSnapshot(activeUser.code);
+              if (seenSnap) {
+                const diff = diffUserSnapshot(seenSnap, remote.sheets, activeUser.name);
+                const totalChanges =
+                  diff.added.length + diff.changed.length + diff.removed.length;
+                if (totalChanges > 0) {
+                  void notificationService
+                    .notifyScheduleChange(activeUser.name, diff)
+                    .then((notif) => {
+                      if (!notif) return;
+                      const newItem: AppNotificationItem = {
+                        id: `n_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                        title: notif.title,
+                        body: notif.body,
+                        createdAt: new Date().toISOString(),
+                        read: false,
+                      };
+                      const nextInbox = [newItem, ...get().notifications].slice(0, 50);
+                      saveUserNotifications(activeUser.code, nextInbox);
+                      set({ notifications: nextInbox });
+                      get().showToast(`${notif.title}: ${notif.body}`, 'info');
+                    });
+                }
               }
+              saveUserSeenSnapshot(activeUser.code, remote.sheets, activeUser.name);
             }
-            saveUserSeenSnapshot(activeUser.code, remote.sheets, activeUser.name);
-          }
 
-          set({
-            personnel: remote.personnel,
-            sheets: remote.sheets,
-            activeSheetId: getDefaultActiveSheetId(remote.sheets),
-            adminPass: remote.adminPass,
-            dec19LockedPatched: remote.dec19LockedPatched,
-            isAdmin: refreshedAuth?.isAdmin ?? get().isAdmin,
-            currentUser: activeUser,
-            syncStatus: 'synced',
-          });
-        } else {
-          set({ syncStatus: 'offline' });
-        }
-      });
+            const currentActive = get().activeSheetId;
+            const keepCurrent = remote.sheets.some((m) => m.id === currentActive);
+            set({
+              personnel: remote.personnel,
+              sheets: remote.sheets,
+              activeSheetId: keepCurrent
+                ? currentActive
+                : getDefaultActiveSheetId(remote.sheets),
+              adminPass: remote.adminPass,
+              dec19LockedPatched: remote.dec19LockedPatched,
+              isAdmin: refreshedAuth?.isAdmin ?? get().isAdmin,
+              currentUser: activeUser,
+              syncStatus: 'synced',
+            });
+          } else {
+            set({ syncStatus: 'offline' });
+          }
+        })
+        .finally(() => {
+          isSyncingNow = false;
+        });
     };
 
     syncFromRemote();
+    void storageService.fetchRemoteUpdatedAt().then((ts) => {
+      if (ts) lastKnownUpdatedAt = ts;
+    });
+
+    // Dự phòng nếu Realtime WebSocket bị chặn hoặc bảng chưa bật publication: kiểm tra nhẹ mỗi 12 giây
+    const pollTimer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (get().isAdmin && Date.now() - lastLocalPushAt < 4000) return;
+      void storageService.fetchRemoteUpdatedAt().then((ts) => {
+        if (ts && ts !== lastKnownUpdatedAt) {
+          lastKnownUpdatedAt = ts;
+          syncFromRemote();
+        }
+      });
+    }, 12000);
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
@@ -475,6 +504,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     });
 
     return () => {
+      clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleFocus);
       unsubscribeRealtime();
