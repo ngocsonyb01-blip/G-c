@@ -20,7 +20,6 @@ export const ScheduleScreen: React.FC = () => {
   const quickEditMode = useDutyStore((s) => s.quickEditMode);
   const scheduleViewMode = useDutyStore((s) => s.scheduleViewMode);
   const setScheduleViewMode = useDutyStore((s) => s.setScheduleViewMode);
-  const toggleQuickEditMode = useDutyStore((s) => s.toggleQuickEditMode);
   const openModal = useDutyStore((s) => s.openModal);
   const autoFillCurrentSheet = useDutyStore((s) => s.autoFillCurrentSheet);
   const rotateCurrentSheet = useDutyStore((s) => s.rotateCurrentSheet);
@@ -155,7 +154,6 @@ export const ScheduleScreen: React.FC = () => {
       {/* Mode & actions banner */}
       <ModeBanner
         isAdmin={isAdmin}
-        quickEditMode={quickEditMode}
         viewMode={scheduleViewMode}
         canDeleteSheet={sheets.length > 1}
         nextMonthLabel={nextMonthLabel}
@@ -165,7 +163,6 @@ export const ScheduleScreen: React.FC = () => {
             : mMeta.activeCount
         }
         onChangeViewMode={setScheduleViewMode}
-        onToggleQuickEdit={toggleQuickEditMode}
         onAutoFillSheet={() => {
           runWithPastCheck(
             undefined,

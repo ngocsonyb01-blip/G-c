@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Bell, ChevronDown, LogIn, ShieldCheck } from 'lucide-react';
 import { useDutyStore } from '../../store/useDutyStore';
 
@@ -7,11 +7,39 @@ export const TopAppBar: React.FC = () => {
   const sheets = useDutyStore((s) => s.sheets);
   const activeSheetId = useDutyStore((s) => s.activeSheetId);
   const isAdmin = useDutyStore((s) => s.isAdmin);
+  const quickEditMode = useDutyStore((s) => s.quickEditMode);
   const currentUser = useDutyStore((s) => s.currentUser);
   const notifications = useDutyStore((s) => s.notifications);
   const syncStatus = useDutyStore((s) => s.syncStatus);
   const logoutAdmin = useDutyStore((s) => s.logoutAdmin);
   const openModal = useDutyStore((s) => s.openModal);
+  const toggleQuickEditMode = useDutyStore((s) => s.toggleQuickEditMode);
+  const showToast = useDutyStore((s) => s.showToast);
+
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didLongPressRef = useRef(false);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleMonthPointerDown = () => {
+    if (!isAdmin) return;
+    didLongPressRef.current = false;
+    clearLongPress();
+    longPressTimerRef.current = setTimeout(() => {
+      didLongPressRef.current = true;
+      const nextState = !useDutyStore.getState().quickEditMode;
+      toggleQuickEditMode();
+      showToast(
+        nextState ? 'Đã bật chế độ sửa nhanh' : 'Đã tắt chế độ sửa nhanh',
+        nextState ? 'success' : 'info'
+      );
+    }, 500);
+  };
   const openConfirm = useDutyStore((s) => s.openConfirm);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -51,10 +79,37 @@ export const TopAppBar: React.FC = () => {
               {activeTab === 'schedule' && activeSheet ? (
                 <button
                   type="button"
-                  onClick={() => openModal('monthPicker')}
-                  className="inline-flex items-center gap-1 text-[15px] font-extrabold tracking-tight text-[#111318] hover:text-[#FF1744] transition-colors truncate"
+                  onPointerDown={handleMonthPointerDown}
+                  onPointerUp={clearLongPress}
+                  onPointerLeave={clearLongPress}
+                  onPointerCancel={clearLongPress}
+                  onContextMenu={(e) => {
+                    if (isAdmin) e.preventDefault();
+                  }}
+                  onClick={() => {
+                    if (didLongPressRef.current) {
+                      didLongPressRef.current = false;
+                      return;
+                    }
+                    openModal('monthPicker');
+                  }}
+                  title={
+                    isAdmin
+                      ? 'Bấm để chọn tháng • Nhấn giữ để bật/tắt sửa nhanh'
+                      : 'Bấm để chọn tháng'
+                  }
+                  className={`inline-flex items-center gap-1 text-[15px] font-extrabold tracking-tight select-none transition-colors truncate ${
+                    quickEditMode
+                      ? 'text-[#10B981]'
+                      : 'text-[#111318] hover:text-[#FF1744]'
+                  }`}
                 >
                   <span className="truncate">{activeSheet.name}</span>
+                  {quickEditMode && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">
+                      Sửa
+                    </span>
+                  )}
                   <ChevronDown className="w-4 h-4 text-[#FF1744] shrink-0" />
                 </button>
               ) : (
