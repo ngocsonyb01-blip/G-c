@@ -123,7 +123,7 @@ interface DutyStoreState extends AppState {
   clearNotifications: () => void;
 
   // Auth
-  submitAdminLogin: (password: string) => boolean;
+  submitAdminLogin: (code: string, adminSecret?: string) => boolean;
   logoutAdmin: () => void;
   submitChangePassword: (oldPass: string, newPass: string) => boolean;
 
@@ -525,12 +525,26 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
   openConfirm: (dialog) => set({ confirmDialog: dialog }),
   closeConfirm: () => set({ confirmDialog: null }),
 
-  submitAdminLogin: (codeInput) => {
+  submitAdminLogin: (codeInput, adminSecret) => {
     const s = get();
     const clean = codeInput.trim();
     if (!clean) {
       s.showToast('Vui lòng nhập mã số đăng nhập!', 'warning');
       return false;
+    }
+
+    if (clean === '0') {
+      const expectedSecret =
+        s.adminPass && s.adminPass !== 'admin123' ? s.adminPass : 'K5';
+      const secretClean = (adminSecret || '').trim();
+      if (!secretClean) {
+        s.showToast('Vui lòng nhập mật mã bảo mật!', 'warning');
+        return false;
+      }
+      if (secretClean !== expectedSecret) {
+        s.showToast('Mật mã bảo mật không đúng!', 'error');
+        return false;
+      }
     }
 
     const resolved = resolveAuthByCode(clean, s.personnel, s.adminPass);

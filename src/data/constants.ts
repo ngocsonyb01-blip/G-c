@@ -4,7 +4,7 @@ export const STORAGE_KEY = 'cham_cong_cat_gac_2026_v1';
 export const FALLBACK_STORAGE_KEYS = ['cham_cong_cat_gac_2026_v2'];
 
 export const DEFAULT_ADMIN_USER = 'admin';
-export const DEFAULT_ADMIN_PASS = 'admin123';
+export const DEFAULT_ADMIN_PASS = 'K5';
 
 export const SHIFTS: ShiftMeta[] = [
   { id: '18-20', label: '18-20', period: 'early', color: '#3b82f6' },
