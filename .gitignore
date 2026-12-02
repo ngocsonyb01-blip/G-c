@@ -13,3 +13,4 @@ android/local.properties
 *.aab
 *.jks
 *.keystore
+play_store_assets/

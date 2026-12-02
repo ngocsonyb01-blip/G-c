@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chính sách quyền riêng tư - Ứng dụng Gác</title>
+    <style>
+      :root {
+        --red: #ff1744;
+        --green: #10b981;
+        --ink: #111318;
+        --muted: #475569;
+        --bg: #f6f6f8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.65;
+      }
+      .wrap {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+      }
+      .header {
+        background: linear-gradient(135deg, #ff1744, #d5002f);
+        color: #fff;
+        border-radius: 20px;
+        padding: 24px;
+        margin-bottom: 20px;
+      }
+      .header h1 {
+        margin: 0 0 6px;
+        font-size: 22px;
+      }
+      .header p {
+        margin: 0;
+        font-size: 13px;
+        opacity: 0.92;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 18px;
+        padding: 20px 22px;
+        margin-bottom: 14px;
+      }
+      h2 {
+        margin: 0 0 8px;
+        font-size: 16px;
+        color: #0f172a;
+      }
+      p,
+      li {
+        font-size: 14px;
+        color: var(--muted);
+        margin: 6px 0;
+      }
+      ul {
+        padding-left: 20px;
+        margin: 6px 0;
+      }
+      .badge {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.2);
+        font-size: 12px;
+        font-weight: 700;
+        margin-bottom: 8px;
+      }
+      a {
+        color: var(--red);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="header">
+        <div class="badge">Ứng dụng Gác (vn.donvi.catgac2026)</div>
+        <h1>Chính sách quyền riêng tư</h1>
+        <p>Cập nhật lần cuối: 02/12/2026</p>
+      </div>
+
+      <div class="card">
+        <h2>1. Giới thiệu</h2>
+        <p>
+          Ứng dụng <strong>Gác</strong> được xây dựng để phục vụ quản lý lịch phân công ca gác,
+          theo dõi thống kê và thông báo lịch trực nội bộ trong đơn vị. Chúng tôi tôn trọng và
+          cam kết bảo vệ thông tin của người dùng.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>2. Dữ liệu được sử dụng trong ứng dụng</h2>
+        <ul>
+          <li>
+            <strong>Thông tin lịch gác nội bộ:</strong> Tên hiển thị (tên đầy đủ / tên viết tắt),
+            mã số đăng nhập nội bộ, phân công ca gác theo ngày và thống kê số ca trực.
+          </li>
+          <li>
+            <strong>Lưu trữ cục bộ trên thiết bị:</strong> Trạng thái phiên đăng nhập và lịch sử
+            thông báo được lưu trong bộ nhớ cục bộ (<code>localStorage</code>) để duy trì đăng
+            nhập và hiển thị nhanh.
+          </li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>3. Quyền truy cập thiết bị</h2>
+        <ul>
+          <li>
+            <strong>Kết nối Internet (<code>INTERNET</code>):</strong> Dùng để tải và đồng bộ dữ
+            liệu lịch gác theo thời gian thực qua kết nối mã hóa HTTPS với máy chủ Supabase.
+          </li>
+          <li>
+            <strong>Thông báo (<code>POST_NOTIFICATIONS</code>):</strong> Chỉ dùng để gửi thông
+            báo trên thiết bị khi lịch gác liên quan đến tài khoản đang đăng nhập có thay đổi.
+          </li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>4. Chia sẻ dữ liệu &amp; Quảng cáo</h2>
+        <ul>
+          <li>Ứng dụng <strong>không chứa quảng cáo</strong> và không sử dụng mã nhận dạng quảng cáo (Advertising ID).</li>
+          <li>Ứng dụng <strong>không bán, không trao đổi hoặc chia sẻ</strong> dữ liệu người dùng cho bất kỳ bên thứ ba nào.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>5. Quyền kiểm soát và xóa dữ liệu</h2>
+        <p>
+          Người dùng có thể đăng xuất bất kỳ lúc nào trong ứng dụng hoặc xóa dữ liệu ứng dụng trên
+          thiết bị. Quản trị viên đơn vị có thể chỉnh sửa hoặc xóa tên thành viên và dữ liệu lịch
+          gác trực tiếp trong phần quản trị của ứng dụng.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>6. Liên hệ</h2>
+        <p>
+          Nếu có câu hỏi về chính sách quyền riêng tư hoặc yêu cầu hỗ trợ dữ liệu, vui lòng liên hệ
+          qua trang dự án tại:
+          <a href="https://github.com/ngocsonyb01-blip/G-c" target="_blank" rel="noopener noreferrer">
+            https://github.com/ngocsonyb01-blip/G-c
+          </a>
+        </p>
+      </div>
+    </div>
+  </body>
+</html>
