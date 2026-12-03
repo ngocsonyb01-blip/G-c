@@ -145,7 +145,7 @@ export const TopAppBar: React.FC = () => {
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-100" />
-              <span>Admin (0)</span>
+              <span>{authUser ? 'Admin' : 'Admin (0)'}</span>
             </button>
           ) : currentUser ? (
             <button

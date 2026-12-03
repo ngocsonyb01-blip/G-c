@@ -7,7 +7,8 @@ import { supabase } from './supabase.client';
 
 const CLOUD_TABLE = 'duty_state';
 const CLOUD_ROW_ID = 'main';
-const IS_TEST_MODE = import.meta.env.VITE_TEST_MODE === 'true';
+const IS_TEST_MODE =
+  import.meta.env.VITE_TEST_MODE === 'true' || import.meta.env.MODE === 'test';
 const ACTIVE_STORAGE_KEY = IS_TEST_MODE ? 'cham_cong_cat_gac_test_v1' : STORAGE_KEY;
 
 function normalizeAlias(name: string): string {
@@ -164,7 +165,7 @@ export const storageService = {
     );
   },
 
-  importBackupJSON(rawJson: string): AppState {
+  parseBackupJSON(rawJson: string): AppState {
     const parsed = JSON.parse(rawJson) as
       | { data?: Partial<AppState> }
       | Partial<AppState>;
@@ -179,7 +180,7 @@ export const storageService = {
       throw new Error('File JSON không đúng định dạng dữ liệu Chấm Công & Cắt Gác');
     }
 
-    const nextState = migrateStateAliases({
+    return migrateStateAliases({
       personnel: candidate.personnel,
       sheets: candidate.sheets,
       activeSheetId:
@@ -188,9 +189,16 @@ export const storageService = {
         'T12_2026',
       adminPass: candidate.adminPass || DEFAULT_ADMIN_PASS,
     });
+  },
 
+  importBackupJSON(rawJson: string): AppState {
+    const nextState = this.parseBackupJSON(rawJson);
     this.saveState(nextState);
     return nextState;
+  },
+
+  createFreshDefaultState(): AppState {
+    return cloneDefaultState();
   },
 
   resetState(): AppState {

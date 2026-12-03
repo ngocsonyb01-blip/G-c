@@ -25,6 +25,7 @@ export function App() {
   const activeTab = useDutyStore((s) => s.activeTab);
   const currentUser = useDutyStore((s) => s.currentUser);
   const authUser = useDutyStore((s) => s.authUser);
+  const authLoading = useDutyStore((s) => s.authLoading);
   const units = useDutyStore((s) => s.units);
   const activeModal = useDutyStore((s) => s.activeModal);
   const confirmDialog = useDutyStore((s) => s.confirmDialog);
@@ -108,12 +109,38 @@ export function App() {
     return () => cancelAnimationFrame(raf);
   }, [activeTab]);
 
+  if (authLoading && !currentUser) {
+    return (
+      <div className="min-h-[100dvh] bg-[#E9EBEF] flex justify-center">
+        <div className="w-full max-w-[540px] min-h-[100dvh] bg-[#F6F6F8] shadow-xl flex flex-col items-center justify-center p-6 text-center space-y-3">
+          <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-[#FF1744] shadow-md bg-black">
+            <img
+              src="./app-icon.jpg"
+              alt="Gác"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div className="text-sm font-extrabold text-slate-800">
+            Đang tải tài khoản...
+          </div>
+          <div className="w-6 h-6 border-2 border-[#FF1744] border-t-transparent rounded-full animate-spin" />
+        </div>
+      </div>
+    );
+  }
+
   if (!authUser && !currentUser) {
     return <LoginGateScreen />;
   }
 
   if (authUser && units.length === 0) {
-    return <UnitSetupScreen />;
+    return (
+      <>
+        <UnitSetupScreen />
+        <AccountAndUnitsSheet />
+        <ConfirmDialogModal />
+      </>
+    );
   }
 
   return (

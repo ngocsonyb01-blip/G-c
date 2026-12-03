@@ -9,13 +9,16 @@ const IS_TEST_MODE =
 const TEST_ACCOUNTS_KEY = 'gac_test_accounts_v1';
 const TEST_SESSION_KEY = 'gac_test_auth_session_v1';
 
-interface StoredTestAccount {
+export interface SandboxAccountSummary {
   id: string;
   email: string;
-  password: string;
   fullName: string;
   linkedProviders: AuthProviderId[];
   oauthEmails?: Partial<Record<'google' | 'facebook', string>>;
+}
+
+interface StoredTestAccount extends SandboxAccountSummary {
+  password: string;
 }
 
 type AuthListener = (profile: AuthUserProfile | null) => void;
@@ -74,11 +77,22 @@ function saveTestSessionUserId(userId: string | null): void {
 }
 
 function toProfileFromTest(acc: StoredTestAccount): AuthUserProfile {
+  const providerEmails: Partial<Record<AuthProviderId, string>> = {};
+  if (acc.linkedProviders.includes('email') && acc.email) {
+    providerEmails.email = acc.email;
+  }
+  if (acc.linkedProviders.includes('google')) {
+    providerEmails.google = acc.oauthEmails?.google || acc.email;
+  }
+  if (acc.linkedProviders.includes('facebook')) {
+    providerEmails.facebook = acc.oauthEmails?.facebook || acc.email;
+  }
   return {
     id: acc.id,
     email: acc.email,
     fullName: acc.fullName,
     linkedProviders: [...acc.linkedProviders],
+    providerEmails,
   };
 }
 
@@ -95,6 +109,8 @@ function notifyTestListeners(profile: AuthUserProfile | null): void {
 function mapSupabaseUser(user: User | null): AuthUserProfile | null {
   if (!user) return null;
   const providers = new Set<AuthProviderId>();
+  const providerEmails: Partial<Record<AuthProviderId, string>> = {};
+
   const appProv = user.app_metadata?.provider as string | undefined;
   if (appProv === 'email' || appProv === 'google' || appProv === 'facebook') {
     providers.add(appProv);
@@ -106,11 +122,18 @@ function mapSupabaseUser(user: User | null): AuthUserProfile | null {
       ident.provider === 'facebook'
     ) {
       providers.add(ident.provider);
+      const idEmail = (ident.identity_data as { email?: string } | undefined)?.email;
+      if (idEmail) {
+        providerEmails[ident.provider] = idEmail;
+      }
     }
   });
   const list = Array.from(providers);
   if (list.length === 0 && user.email) {
     list.push('email');
+  }
+  if (list.includes('email') && user.email && !providerEmails.email) {
+    providerEmails.email = user.email;
   }
   const meta = (user.user_metadata || {}) as Record<string, string | undefined>;
   const fullName =
@@ -121,6 +144,7 @@ function mapSupabaseUser(user: User | null): AuthUserProfile | null {
     email: user.email || '',
     fullName,
     linkedProviders: list,
+    providerEmails,
     avatarUrl: meta.avatar_url || meta.picture,
   };
 }
@@ -135,6 +159,36 @@ function getOAuthRedirectUrl(): string {
   return '';
 }
 
+export function translateAuthError(raw?: string): string {
+  if (!raw) return 'Đã xảy ra lỗi xác thực!';
+  const lower = raw.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'Email hoặc mật khẩu không đúng!';
+  }
+  if (lower.includes('user already registered') || lower.includes('already exists')) {
+    return 'Email này đã được đăng ký trước đó!';
+  }
+  if (lower.includes('identity is already linked') || lower.includes('already linked to another user')) {
+    return 'Tài khoản Google/Facebook này đã được liên kết với một tài khoản khác!';
+  }
+  if (lower.includes('manual linking is disabled')) {
+    return 'Tính năng liên kết tài khoản chưa được bật trên máy chủ Supabase (Allow manual linking)!';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Email chưa được xác nhận. Vui lòng kiểm tra hộp thư!';
+  }
+  if (lower.includes('password should be at least')) {
+    return 'Mật khẩu phải có ít nhất 6 ký tự!';
+  }
+  if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
+    return 'Nhà cung cấp đăng nhập này chưa được bật trên máy chủ Supabase!';
+  }
+  if (lower.includes('access_denied')) {
+    return 'Bạn đã hủy cấp quyền đăng nhập.';
+  }
+  return raw;
+}
+
 export interface AuthActionResult {
   ok: boolean;
   profile?: AuthUserProfile | null;
@@ -146,6 +200,43 @@ export interface AuthActionResult {
 export const authService = {
   isTestSandbox(): boolean {
     return IS_TEST_MODE;
+  },
+
+  listSandboxAccounts(): SandboxAccountSummary[] {
+    if (!IS_TEST_MODE) return [];
+    return loadTestAccounts().map((a) => ({
+      id: a.id,
+      email: a.email,
+      fullName: a.fullName,
+      linkedProviders: [...a.linkedProviders],
+      oauthEmails: a.oauthEmails ? { ...a.oauthEmails } : undefined,
+    }));
+  },
+
+  consumeOAuthCallbackError(): string | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashRaw = window.location.hash.startsWith('#')
+        ? window.location.hash.slice(1)
+        : window.location.hash;
+      const hashParams = new URLSearchParams(hashRaw);
+
+      const err =
+        searchParams.get('error_description') ||
+        searchParams.get('error') ||
+        hashParams.get('error_description') ||
+        hashParams.get('error');
+
+      if (!err) return null;
+
+      // Dọn các tham số lỗi OAuth trên thanh địa chỉ để không báo lặp lại khi F5
+      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+      window.history.replaceState({}, '', cleanUrl);
+      return translateAuthError(decodeURIComponent(err));
+    } catch {
+      return null;
+    }
   },
 
   async getSessionProfile(): Promise<AuthUserProfile | null> {
@@ -184,6 +275,12 @@ export const authService = {
   ): Promise<AuthActionResult> {
     const cleanEmail = email.trim().toLowerCase();
     const cleanName = fullName.trim() || cleanEmail.split('@')[0] || 'Thành viên';
+    if (!cleanEmail.includes('@')) {
+      return { ok: false, error: 'Email không hợp lệ!' };
+    }
+    if (password.length < 6) {
+      return { ok: false, error: 'Mật khẩu phải có ít nhất 6 ký tự!' };
+    }
 
     if (IS_TEST_MODE) {
       const accounts = loadTestAccounts();
@@ -214,7 +311,7 @@ export const authService = {
       },
     });
     if (error) {
-      return { ok: false, error: error.message };
+      return { ok: false, error: translateAuthError(error.message) };
     }
     if (!data.session && data.user) {
       return { ok: true, profile: null, needsEmailConfirm: true };
@@ -227,7 +324,9 @@ export const authService = {
 
     if (IS_TEST_MODE) {
       const accounts = loadTestAccounts();
-      const matched = accounts.find((a) => a.email === cleanEmail);
+      const matched = accounts.find(
+        (a) => a.email === cleanEmail && a.linkedProviders.includes('email')
+      );
       if (!matched || matched.password !== password) {
         return { ok: false, error: 'Email hoặc mật khẩu không đúng!' };
       }
@@ -242,20 +341,21 @@ export const authService = {
       password,
     });
     if (error) {
-      return { ok: false, error: error.message };
+      return { ok: false, error: translateAuthError(error.message) };
     }
     return { ok: true, profile: mapSupabaseUser(data.user) };
   },
 
   async signInWithOAuth(
     provider: 'google' | 'facebook',
-    hintEmail?: string
+    hintEmail?: string,
+    hintName?: string
   ): Promise<AuthActionResult> {
     if (IS_TEST_MODE) {
       const accounts = loadTestAccounts();
       const normalizedHint = hintEmail?.trim().toLowerCase();
 
-      // Tìm tài khoản đã liên kết provider này hoặc trùng email để vào đúng 1 tài khoản duy nhất
+      // 1. Tìm tài khoản đã liên kết provider này (khớp oauthEmail hoặc email chính)
       let matched = accounts.find(
         (a) =>
           a.linkedProviders.includes(provider) &&
@@ -263,6 +363,8 @@ export const authService = {
             a.email === normalizedHint ||
             a.oauthEmails?.[provider] === normalizedHint)
       );
+
+      // 2. Nếu chưa liên kết provider nhưng trùng email chính -> tự động gộp vào tài khoản đó
       if (!matched && normalizedHint) {
         matched = accounts.find((a) => a.email === normalizedHint);
         if (matched && !matched.linkedProviders.includes(provider)) {
@@ -274,12 +376,15 @@ export const authService = {
           saveTestAccounts(accounts);
         }
       }
+
+      // 3. Nếu chưa có -> tạo tài khoản mới cho provider này
       if (!matched) {
         const fallbackEmail =
           normalizedHint ||
           (provider === 'google' ? 'google.user@gac.local' : 'facebook.user@gac.local');
         const labelName =
-          provider === 'google' ? 'Người dùng Google' : 'Người dùng Facebook';
+          hintName?.trim() ||
+          (provider === 'google' ? 'Người dùng Google' : 'Người dùng Facebook');
         matched = {
           id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           email: fallbackEmail,
@@ -291,6 +396,7 @@ export const authService = {
         accounts.push(matched);
         saveTestAccounts(accounts);
       }
+
       saveTestSessionUserId(matched.id);
       const profile = toProfileFromTest(matched);
       notifyTestListeners(profile);
@@ -304,26 +410,48 @@ export const authService = {
       },
     });
     if (error) {
-      return { ok: false, error: error.message };
+      return { ok: false, error: translateAuthError(error.message) };
     }
     return { ok: true, redirected: true };
   },
 
-  async linkProvider(provider: 'google' | 'facebook'): Promise<AuthActionResult> {
+  async linkProvider(
+    provider: 'google' | 'facebook',
+    hintEmail?: string
+  ): Promise<AuthActionResult> {
     if (IS_TEST_MODE) {
       const uid = loadTestSessionUserId();
       if (!uid) return { ok: false, error: 'Chưa đăng nhập!' };
       const accounts = loadTestAccounts();
       const idx = accounts.findIndex((a) => a.id === uid);
       if (idx < 0) return { ok: false, error: 'Không tìm thấy tài khoản!' };
+
+      const targetEmail =
+        hintEmail?.trim().toLowerCase() || accounts[idx].email;
+
+      // Kiểm tra xung đột: email Google/Facebook này đã gắn với tài khoản khác chưa
+      const conflict = accounts.find(
+        (a) =>
+          a.id !== uid &&
+          (a.oauthEmails?.[provider] === targetEmail ||
+            (a.linkedProviders.includes(provider) && a.email === targetEmail))
+      );
+      if (conflict) {
+        return {
+          ok: false,
+          error: `Tài khoản ${provider === 'google' ? 'Google' : 'Facebook'} (${targetEmail}) đã được liên kết với tài khoản khác!`,
+        };
+      }
+
       if (!accounts[idx].linkedProviders.includes(provider)) {
         accounts[idx].linkedProviders.push(provider);
-        accounts[idx].oauthEmails = {
-          ...(accounts[idx].oauthEmails || {}),
-          [provider]: accounts[idx].email,
-        };
-        saveTestAccounts(accounts);
       }
+      accounts[idx].oauthEmails = {
+        ...(accounts[idx].oauthEmails || {}),
+        [provider]: targetEmail,
+      };
+      saveTestAccounts(accounts);
+
       const profile = toProfileFromTest(accounts[idx]);
       notifyTestListeners(profile);
       return { ok: true, profile };
@@ -336,7 +464,7 @@ export const authService = {
       },
     });
     if (error) {
-      return { ok: false, error: error.message };
+      return { ok: false, error: translateAuthError(error.message) };
     }
     return { ok: true, redirected: true };
   },
@@ -357,6 +485,9 @@ export const authService = {
       accounts[idx].linkedProviders = accounts[idx].linkedProviders.filter(
         (p) => p !== provider
       );
+      if (accounts[idx].oauthEmails) {
+        delete accounts[idx].oauthEmails![provider];
+      }
       saveTestAccounts(accounts);
       const profile = toProfileFromTest(accounts[idx]);
       notifyTestListeners(profile);
@@ -365,7 +496,10 @@ export const authService = {
 
     const { data, error: identErr } = await supabase.auth.getUserIdentities();
     if (identErr || !data) {
-      return { ok: false, error: identErr?.message || 'Không lấy được danh sách liên kết' };
+      return {
+        ok: false,
+        error: translateAuthError(identErr?.message) || 'Không lấy được danh sách liên kết',
+      };
     }
     if (data.identities.length <= 1) {
       return {
@@ -379,7 +513,114 @@ export const authService = {
     }
     const { error } = await supabase.auth.unlinkIdentity(target);
     if (error) {
-      return { ok: false, error: error.message };
+      return { ok: false, error: translateAuthError(error.message) };
+    }
+    const profile = await this.getSessionProfile();
+    return { ok: true, profile };
+  },
+
+  async setOrUpdateEmailPassword(
+    email: string,
+    newPassword: string
+  ): Promise<AuthActionResult> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.includes('@')) {
+      return { ok: false, error: 'Email không hợp lệ!' };
+    }
+    if (newPassword.length < 6) {
+      return { ok: false, error: 'Mật khẩu phải có ít nhất 6 ký tự!' };
+    }
+
+    if (IS_TEST_MODE) {
+      const uid = loadTestSessionUserId();
+      if (!uid) return { ok: false, error: 'Chưa đăng nhập!' };
+      const accounts = loadTestAccounts();
+      const idx = accounts.findIndex((a) => a.id === uid);
+      if (idx < 0) return { ok: false, error: 'Không tìm thấy tài khoản!' };
+
+      const emailConflict = accounts.find(
+        (a) => a.id !== uid && a.email === cleanEmail
+      );
+      if (emailConflict) {
+        return { ok: false, error: 'Email này đã thuộc về một tài khoản khác!' };
+      }
+
+      accounts[idx].email = cleanEmail;
+      accounts[idx].password = newPassword;
+      if (!accounts[idx].linkedProviders.includes('email')) {
+        accounts[idx].linkedProviders.unshift('email');
+      }
+      saveTestAccounts(accounts);
+      const profile = toProfileFromTest(accounts[idx]);
+      notifyTestListeners(profile);
+      return { ok: true, profile };
+    }
+
+    const currentProfile = await this.getSessionProfile();
+    const emailChanged =
+      Boolean(cleanEmail) && cleanEmail !== (currentProfile?.email || '').toLowerCase();
+
+    const { error } = await supabase.auth.updateUser({
+      ...(emailChanged ? { email: cleanEmail } : {}),
+      password: newPassword,
+    });
+    if (error) {
+      return { ok: false, error: translateAuthError(error.message) };
+    }
+    const profile = await this.getSessionProfile();
+    return { ok: true, profile };
+  },
+
+  async requestPasswordReset(email: string): Promise<AuthActionResult> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.includes('@')) {
+      return { ok: false, error: 'Vui lòng nhập email hợp lệ!' };
+    }
+
+    if (IS_TEST_MODE) {
+      const accounts = loadTestAccounts();
+      const exists = accounts.some(
+        (a) => a.email === cleanEmail && a.linkedProviders.includes('email')
+      );
+      if (!exists) {
+        return { ok: false, error: 'Không tìm thấy tài khoản Email này trong Sandbox!' };
+      }
+      return { ok: true };
+    }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+      redirectTo: getOAuthRedirectUrl() || undefined,
+    });
+    if (error) {
+      return { ok: false, error: translateAuthError(error.message) };
+    }
+    return { ok: true };
+  },
+
+  async updateProfileName(fullName: string): Promise<AuthActionResult> {
+    const cleanName = fullName.trim();
+    if (!cleanName) {
+      return { ok: false, error: 'Họ và tên không được để trống!' };
+    }
+
+    if (IS_TEST_MODE) {
+      const uid = loadTestSessionUserId();
+      if (!uid) return { ok: false, error: 'Chưa đăng nhập!' };
+      const accounts = loadTestAccounts();
+      const idx = accounts.findIndex((a) => a.id === uid);
+      if (idx < 0) return { ok: false, error: 'Không tìm thấy tài khoản!' };
+      accounts[idx].fullName = cleanName;
+      saveTestAccounts(accounts);
+      const profile = toProfileFromTest(accounts[idx]);
+      notifyTestListeners(profile);
+      return { ok: true, profile };
+    }
+
+    const { error } = await supabase.auth.updateUser({
+      data: { full_name: cleanName },
+    });
+    if (error) {
+      return { ok: false, error: translateAuthError(error.message) };
     }
     const profile = await this.getSessionProfile();
     return { ok: true, profile };

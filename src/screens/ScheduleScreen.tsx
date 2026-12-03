@@ -208,6 +208,10 @@ export const ScheduleScreen: React.FC = () => {
         }}
         onAddNextMonth={() => {
           if (!isAdmin) {
+            if (useDutyStore.getState().authUser) {
+              showToast('Chỉ Admin đơn vị mới có quyền thêm lịch tháng mới!', 'warning');
+              return;
+            }
             showToast('Đăng nhập Admin để thêm lịch tháng mới!', 'warning');
             openModal('adminLogin');
             return;

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Building2, KeyRound, LogOut, PlusCircle, Users } from 'lucide-react';
+import { Building2, KeyRound, Link2, LogOut, PlusCircle, Users } from 'lucide-react';
 import { Toast } from '../components/layout/Toast';
 import { useDutyStore } from '../store/useDutyStore';
 
@@ -8,6 +8,7 @@ export const UnitSetupScreen: React.FC = () => {
   const createUnit = useDutyStore((s) => s.createUnit);
   const joinUnit = useDutyStore((s) => s.joinUnit);
   const signOutAccount = useDutyStore((s) => s.signOutAccount);
+  const openModal = useDutyStore((s) => s.openModal);
 
   const [unitName, setUnitName] = useState('');
   const [useSampleData, setUseSampleData] = useState(true);
@@ -53,14 +54,24 @@ export const UnitSetupScreen: React.FC = () => {
             </h1>
             <p className="text-[11px] text-white/85 truncate">{authUser.email}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => void signOutAccount()}
-            className="px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Thoát</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => openModal('accountUnits')}
+              className="px-2.5 py-2 rounded-xl bg-white text-[#FF1744] text-xs font-extrabold flex items-center gap-1 shadow-xs"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              <span>Liên kết TK</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOutAccount()}
+              className="px-2.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold flex items-center gap-1"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Thoát</span>
+            </button>
+          </div>
         </div>
 
         <div className="p-4 space-y-4 flex-1">

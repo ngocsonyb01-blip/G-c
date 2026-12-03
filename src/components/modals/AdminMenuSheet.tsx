@@ -152,19 +152,21 @@ export const AdminMenuSheet: React.FC = () => {
           />
         </div>
 
-        <button
-          type="button"
-          onClick={() => openModal('changePass')}
-          className="w-full p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center gap-3 text-left transition-colors"
-        >
-          <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-            <KeyRound className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-sm font-bold text-slate-800">Đổi mật khẩu Admin</div>
-            <div className="text-[11px] text-slate-500">Cập nhật mã đăng nhập</div>
-          </div>
-        </button>
+        {!authUser && (
+          <button
+            type="button"
+            onClick={() => openModal('changePass')}
+            className="w-full p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center gap-3 text-left transition-colors"
+          >
+            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <KeyRound className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-slate-800">Đổi mật khẩu Admin</div>
+              <div className="text-[11px] text-slate-500">Cập nhật mã đăng nhập</div>
+            </div>
+          </button>
+        )}
 
         <button
           type="button"

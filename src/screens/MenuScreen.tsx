@@ -20,9 +20,14 @@ export const MenuScreen: React.FC = () => {
   const activeSheetId = useDutyStore((s) => s.activeSheetId);
   const isAdmin = useDutyStore((s) => s.isAdmin);
   const currentUser = useDutyStore((s) => s.currentUser);
+  const authUser = useDutyStore((s) => s.authUser);
+  const units = useDutyStore((s) => s.units);
+  const activeUnitId = useDutyStore((s) => s.activeUnitId);
   const setActiveTab = useDutyStore((s) => s.setActiveTab);
   const setActiveSheet = useDutyStore((s) => s.setActiveSheet);
   const openModal = useDutyStore((s) => s.openModal);
+
+  const activeUnit = units.find((u) => u.unitId === activeUnitId) || null;
 
   const stats = useMemo(
     () => getAllTimeStats(sheets, personnel),
@@ -50,11 +55,13 @@ export const MenuScreen: React.FC = () => {
         if (cell?.locked) return;
         const n = getPersonName(cell);
         if (n === currentUser.name) {
+          const shiftMeta = heroSheet.shiftConfigs?.[sIdx] || SHIFTS[sIdx];
+          if (!shiftMeta) return;
           myShifts.push({
             date: d.date,
             dayShort: dInfo.short,
-            shiftLabel: SHIFTS[sIdx].label,
-            period: SHIFTS[sIdx].period,
+            shiftLabel: shiftMeta.label,
+            period: shiftMeta.period,
           });
         }
       });
@@ -112,6 +119,16 @@ export const MenuScreen: React.FC = () => {
                 <span className="text-slate-400">Chưa có ca tháng này</span>
               )}
             </div>
+
+            {authUser && activeUnit && !activeUnit.linkedPersonName && (
+              <button
+                type="button"
+                onClick={() => openModal('accountUnits')}
+                className="mt-2 w-full py-1.5 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-bold text-center transition-colors"
+              >
+                Chưa gắn tên quân số trong đơn vị • Bấm để chọn tên của bạn
+              </button>
+            )}
           </div>
         ) : (
           <div className="bg-white/15 border border-white/20 rounded-2xl px-3.5 py-2.5 text-xs font-semibold text-white/90 text-center">

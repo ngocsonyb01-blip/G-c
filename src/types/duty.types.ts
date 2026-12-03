@@ -136,6 +136,7 @@ export interface AuthUserProfile {
   email: string;
   fullName: string;
   linkedProviders: AuthProviderId[];
+  providerEmails?: Partial<Record<AuthProviderId, string>>;
   avatarUrl?: string;
 }
 
@@ -147,4 +148,15 @@ export interface UnitMembership {
   inviteCode: string;
   role: UnitRole;
   linkedPersonName?: string;
+  isOwner?: boolean;
+}
+
+export interface UnitMemberRecord {
+  userId: string;
+  email: string;
+  displayName: string;
+  role: UnitRole;
+  linkedPersonName?: string;
+  isOwner?: boolean;
+  joinedAt?: string;
 }
