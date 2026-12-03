@@ -1,5 +1,12 @@
 import { DEFAULT_ADMIN_PASS } from '../data/constants';
-import { AppState, UnitMemberRecord, UnitMembership, UnitRole } from '../types/duty.types';
+import {
+  AppState,
+  UnitInvitation,
+  UnitMemberRecord,
+  UnitMembership,
+  UnitRole,
+} from '../types/duty.types';
+import { authService } from './auth.service';
 import { supabase } from './supabase.client';
 
 const IS_TEST_MODE =
@@ -7,6 +14,7 @@ const IS_TEST_MODE =
 
 const TEST_UNITS_KEY = 'gac_test_units_v1';
 const TEST_MEMBERS_KEY = 'gac_test_unit_members_v1';
+const TEST_INVITATIONS_KEY = 'gac_test_unit_invitations_v1';
 const TEST_UNIT_STATE_PREFIX = 'gac_test_unit_state_v1_';
 const UNIT_CACHE_PREFIX = 'gac_unit_cache_v1_';
 
@@ -25,6 +33,9 @@ interface StoredTestMember {
   linkedPersonName?: string;
   displayName?: string;
   email?: string;
+  accountCode?: string;
+  isGuest?: boolean;
+  isHidden?: boolean;
   joinedAt?: string;
 }
 
@@ -73,6 +84,27 @@ function saveTestMembers(members: StoredTestMember[]): void {
   if (!ls) return;
   try {
     ls.setItem(TEST_MEMBERS_KEY, JSON.stringify(members));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function loadTestInvitations(): UnitInvitation[] {
+  const ls = getStorage();
+  if (!ls) return [];
+  try {
+    const raw = ls.getItem(TEST_INVITATIONS_KEY);
+    return raw ? (JSON.parse(raw) as UnitInvitation[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveTestInvitations(invites: UnitInvitation[]): void {
+  const ls = getStorage();
+  if (!ls) return;
+  try {
+    ls.setItem(TEST_INVITATIONS_KEY, JSON.stringify(invites));
   } catch {
     // Ignore storage errors
   }
@@ -146,6 +178,8 @@ export const unitService = {
             role: m.role,
             linkedPersonName: m.linkedPersonName,
             isOwner: u.ownerId === userId,
+            isGuest: Boolean(m.isGuest),
+            isHidden: Boolean(m.isHidden),
           } as UnitMembership;
         })
         .filter((x): x is UnitMembership => Boolean(x));
@@ -153,7 +187,9 @@ export const unitService = {
 
     const { data, error } = await supabase
       .from('unit_members')
-      .select('unit_id, role, linked_person_name, units(id, name, invite_code, owner_id)')
+      .select(
+        'unit_id, role, linked_person_name, is_guest, is_hidden, units(id, name, invite_code, owner_id)'
+      )
       .eq('user_id', userId);
 
     if (error || !data) return [];
@@ -178,6 +214,8 @@ export const unitService = {
             (row as { linked_person_name?: string | null }).linked_person_name ||
             undefined,
           isOwner: unitObj.owner_id === userId,
+          isGuest: Boolean((row as { is_guest?: boolean }).is_guest),
+          isHidden: Boolean((row as { is_hidden?: boolean }).is_hidden),
         } as UnitMembership;
       })
       .filter((x): x is UnitMembership => Boolean(x));
@@ -187,11 +225,16 @@ export const unitService = {
     userId: string,
     unitName: string,
     initialState: AppState,
-    ownerInfo?: { displayName?: string; email?: string; linkedPersonName?: string }
+    ownerInfo?: {
+      displayName?: string;
+      email?: string;
+      accountCode?: string;
+      linkedPersonName?: string;
+    }
   ): Promise<UnitMembership> {
     const cleanName = unitName.trim();
     if (!cleanName) {
-      throw new Error('Vui lòng nhập tên đơn vị!');
+      throw new Error('Vui lòng nhập tên nhóm gác!');
     }
     const inviteCode = generateInviteCode();
 
@@ -214,8 +257,11 @@ export const unitService = {
         userId,
         role: 'admin',
         linkedPersonName: ownerInfo?.linkedPersonName || undefined,
-        displayName: ownerInfo?.displayName || 'Admin',
+        displayName: ownerInfo?.displayName || 'Quản trị viên',
         email: ownerInfo?.email || '',
+        accountCode: ownerInfo?.accountCode,
+        isGuest: false,
+        isHidden: false,
         joinedAt: new Date().toISOString(),
       });
       saveTestMembers(members);
@@ -229,6 +275,8 @@ export const unitService = {
         role: 'admin',
         linkedPersonName: ownerInfo?.linkedPersonName || undefined,
         isOwner: true,
+        isGuest: false,
+        isHidden: false,
       };
     }
 
@@ -241,7 +289,7 @@ export const unitService = {
       p_linked_person_name: ownerInfo?.linkedPersonName || null,
     });
     if (error || !data) {
-      throw new Error(error?.message || 'Không thể tạo đơn vị mới');
+      throw new Error(error?.message || 'Không thể tạo nhóm gác mới');
     }
     const created = data as UnitMembership;
     cacheUnitState(created.unitId, initialState);
@@ -251,18 +299,18 @@ export const unitService = {
   async joinUnitByCode(
     userId: string,
     inviteCode: string,
-    memberInfo?: { displayName?: string; email?: string }
+    memberInfo?: { displayName?: string; email?: string; accountCode?: string }
   ): Promise<UnitMembership> {
     const normalized = inviteCode.trim().toUpperCase();
     if (!normalized) {
-      throw new Error('Vui lòng nhập mã mời đơn vị!');
+      throw new Error('Vui lòng nhập mã nhóm gác!');
     }
 
     if (IS_TEST_MODE) {
       const units = loadTestUnits();
       const target = units.find((u) => u.inviteCode.toUpperCase() === normalized);
       if (!target) {
-        throw new Error('Mã mời đơn vị không tồn tại!');
+        throw new Error('Mã nhóm gác không tồn tại!');
       }
       const members = loadTestMembers();
       let existing = members.find(
@@ -275,9 +323,15 @@ export const unitService = {
           role: 'member',
           displayName: memberInfo?.displayName || 'Thành viên',
           email: memberInfo?.email || '',
+          accountCode: memberInfo?.accountCode,
+          isGuest: false,
+          isHidden: false,
           joinedAt: new Date().toISOString(),
         };
         members.push(existing);
+        saveTestMembers(members);
+      } else if (existing.isHidden) {
+        existing.isHidden = false;
         saveTestMembers(members);
       }
       return {
@@ -287,6 +341,8 @@ export const unitService = {
         role: existing.role,
         linkedPersonName: existing.linkedPersonName,
         isOwner: target.ownerId === userId,
+        isGuest: Boolean(existing.isGuest),
+        isHidden: Boolean(existing.isHidden),
       };
     }
 
@@ -297,9 +353,346 @@ export const unitService = {
       p_email: memberInfo?.email || null,
     });
     if (error || !data) {
-      throw new Error(error?.message || 'Mã mời không hợp lệ');
+      throw new Error(error?.message || 'Mã nhóm không hợp lệ');
     }
     return data as UnitMembership;
+  },
+
+  async inviteMember(
+    unitId: string,
+    inviter: { userId: string; fullName: string },
+    query: string
+  ): Promise<UnitInvitation> {
+    const clean = query.trim();
+    if (!clean) {
+      throw new Error('Vui lòng nhập Gmail hoặc mã định danh tài khoản!');
+    }
+
+    if (IS_TEST_MODE) {
+      const unit = loadTestUnits().find((u) => u.id === unitId);
+      if (!unit) throw new Error('Nhóm gác không tồn tại!');
+
+      const foundAcc = authService.findSandboxAccountByQuery(clean);
+      const upper = clean.toUpperCase();
+      if (upper.startsWith('TK-') && !foundAcc) {
+        throw new Error('Không tìm thấy tài khoản với mã định danh này!');
+      }
+      if (!foundAcc && !clean.includes('@')) {
+        throw new Error('Vui lòng nhập đúng Gmail hoặc mã định danh (vd: TK-XXXXXX)!');
+      }
+
+      const targetEmail = (foundAcc?.email || clean).trim().toLowerCase();
+      const targetUserId = foundAcc?.id;
+      const targetAccountCode = foundAcc?.accountCode;
+
+      const members = loadTestMembers().filter((m) => m.unitId === unitId);
+      if (
+        members.some(
+          (m) =>
+            (targetUserId && m.userId === targetUserId) ||
+            (targetEmail && (m.email || '').toLowerCase() === targetEmail)
+        )
+      ) {
+        throw new Error('Tài khoản này đã ở trong nhóm gác!');
+      }
+
+      const invites = loadTestInvitations();
+      const alreadyPending = invites.some(
+        (i) =>
+          i.unitId === unitId &&
+          i.status === 'pending' &&
+          ((targetUserId && i.targetUserId === targetUserId) ||
+            (targetEmail && (i.targetEmail || '').toLowerCase() === targetEmail))
+      );
+      if (alreadyPending) {
+        throw new Error('Đã gửi lời mời cho tài khoản này trước đó!');
+      }
+
+      const created: UnitInvitation = {
+        id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        unitId,
+        unitName: unit.name,
+        invitedByUserId: inviter.userId,
+        invitedByName: inviter.fullName || 'Quản trị viên',
+        targetUserId,
+        targetEmail,
+        targetAccountCode,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      };
+      invites.unshift(created);
+      saveTestInvitations(invites);
+      return created;
+    }
+
+    const { data, error } = await supabase.rpc('invite_user_to_unit', {
+      p_unit_id: unitId,
+      p_query: clean,
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Không thể gửi lời mời');
+    }
+    return data as UnitInvitation;
+  },
+
+  async listUnitPendingInvitations(unitId: string): Promise<UnitInvitation[]> {
+    if (IS_TEST_MODE) {
+      return loadTestInvitations().filter(
+        (i) => i.unitId === unitId && i.status === 'pending'
+      );
+    }
+
+    const { data, error } = await supabase
+      .from('unit_invitations')
+      .select(
+        'id, unit_id, invited_by, invited_by_name, target_user_id, target_email, target_account_code, status, created_at, units(name)'
+      )
+      .eq('unit_id', unitId)
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false });
+
+    if (error || !data) return [];
+    return data.map((row) => {
+      const r = row as {
+        id: string;
+        unit_id: string;
+        invited_by: string;
+        invited_by_name?: string | null;
+        target_user_id?: string | null;
+        target_email?: string | null;
+        target_account_code?: string | null;
+        status: 'pending' | 'accepted' | 'declined';
+        created_at: string;
+        units?: { name?: string } | { name?: string }[] | null;
+      };
+      const uName = Array.isArray(r.units) ? r.units[0]?.name : r.units?.name;
+      return {
+        id: r.id,
+        unitId: r.unit_id,
+        unitName: uName || 'Nhóm gác',
+        invitedByUserId: r.invited_by,
+        invitedByName: r.invited_by_name || 'Quản trị viên',
+        targetUserId: r.target_user_id || undefined,
+        targetEmail: r.target_email || undefined,
+        targetAccountCode: r.target_account_code || undefined,
+        status: r.status,
+        createdAt: r.created_at,
+      };
+    });
+  },
+
+  async listUserPendingInvitations(user: {
+    id: string;
+    email: string;
+    accountCode: string;
+    linkedEmails?: string[];
+  }): Promise<UnitInvitation[]> {
+    if (IS_TEST_MODE) {
+      const lowerEmails = new Set(
+        [user.email, ...(user.linkedEmails || [])]
+          .filter(Boolean)
+          .map((e) => e.trim().toLowerCase())
+      );
+      const upperCode = user.accountCode.trim().toUpperCase();
+      const units = loadTestUnits();
+      const existingUnitIds = new Set(
+        loadTestMembers()
+          .filter((m) => m.userId === user.id)
+          .map((m) => m.unitId)
+      );
+      return loadTestInvitations()
+        .filter((i) => {
+          if (i.status !== 'pending') return false;
+          if (!units.some((u) => u.id === i.unitId)) return false;
+          if (existingUnitIds.has(i.unitId)) return false;
+          if (i.targetUserId && i.targetUserId === user.id) return true;
+          if (
+            i.targetAccountCode &&
+            i.targetAccountCode.trim().toUpperCase() === upperCode
+          ) {
+            return true;
+          }
+          if (i.targetEmail && lowerEmails.has(i.targetEmail.trim().toLowerCase())) {
+            return true;
+          }
+          return false;
+        })
+        .map((i) => ({
+          ...i,
+          unitName: units.find((u) => u.id === i.unitId)?.name || i.unitName,
+        }));
+    }
+
+    const { data, error } = await supabase.rpc('list_my_pending_invitations');
+    if (error || !Array.isArray(data)) return [];
+    return data as UnitInvitation[];
+  },
+
+  async respondToInvitation(
+    invitationId: string,
+    accept: boolean,
+    user: { id: string; fullName: string; email: string; accountCode: string }
+  ): Promise<UnitMembership | null> {
+    if (IS_TEST_MODE) {
+      const invites = loadTestInvitations();
+      const idx = invites.findIndex((i) => i.id === invitationId);
+      if (idx < 0 || invites[idx].status !== 'pending') {
+        throw new Error('Lời mời không còn hiệu lực hoặc đã được xử lý!');
+      }
+      const inv = invites[idx];
+      if (!accept) {
+        invites[idx] = { ...inv, status: 'declined' };
+        saveTestInvitations(invites);
+        return null;
+      }
+
+      const unit = loadTestUnits().find((u) => u.id === inv.unitId);
+      if (!unit) {
+        throw new Error('Nhóm gác không còn tồn tại!');
+      }
+
+      const members = loadTestMembers();
+      let existing = members.find(
+        (m) => m.unitId === unit.id && m.userId === user.id
+      );
+      if (!existing) {
+        existing = {
+          unitId: unit.id,
+          userId: user.id,
+          role: 'member',
+          displayName: user.fullName || 'Thành viên',
+          email: user.email || '',
+          accountCode: user.accountCode,
+          isGuest: false,
+          isHidden: false,
+          joinedAt: new Date().toISOString(),
+        };
+        members.push(existing);
+        saveTestMembers(members);
+      } else {
+        existing.isHidden = false;
+        saveTestMembers(members);
+      }
+
+      invites[idx] = { ...inv, status: 'accepted', targetUserId: user.id };
+      saveTestInvitations(invites);
+
+      return {
+        unitId: unit.id,
+        unitName: unit.name,
+        inviteCode: unit.inviteCode,
+        role: existing.role,
+        linkedPersonName: existing.linkedPersonName,
+        isOwner: unit.ownerId === user.id,
+        isGuest: Boolean(existing.isGuest),
+        isHidden: Boolean(existing.isHidden),
+      };
+    }
+
+    const { data, error } = await supabase.rpc('respond_unit_invitation', {
+      p_invitation_id: invitationId,
+      p_accept: accept,
+      p_display_name: user.fullName || null,
+      p_email: user.email || null,
+    });
+    if (error) {
+      throw new Error(error.message || 'Không thể xử lý lời mời');
+    }
+    return accept ? (data as UnitMembership) : null;
+  },
+
+  async cancelInvitation(invitationId: string): Promise<boolean> {
+    if (IS_TEST_MODE) {
+      const invites = loadTestInvitations();
+      const next = invites.filter((i) => i.id !== invitationId);
+      saveTestInvitations(next);
+      return next.length < invites.length;
+    }
+
+    const { error } = await supabase.rpc('cancel_unit_invitation', {
+      p_invitation_id: invitationId,
+    });
+    return !error;
+  },
+
+  async setMyUnitIdentity(
+    unitId: string,
+    userId: string,
+    linkedPersonName: string | null,
+    isGuest: boolean
+  ): Promise<boolean> {
+    const clean = isGuest ? null : linkedPersonName?.trim() || null;
+
+    if (IS_TEST_MODE) {
+      const members = loadTestMembers();
+      const idx = members.findIndex(
+        (m) => m.unitId === unitId && m.userId === userId
+      );
+      if (idx < 0) return false;
+      members[idx].linkedPersonName = clean || undefined;
+      members[idx].isGuest = isGuest;
+      saveTestMembers(members);
+      return true;
+    }
+
+    const { error } = await supabase.rpc('set_my_unit_identity', {
+      p_unit_id: unitId,
+      p_linked_person_name: clean,
+      p_is_guest: isGuest,
+    });
+    return !error;
+  },
+
+  async adminAssignMemberPerson(
+    unitId: string,
+    targetUserId: string,
+    linkedPersonName: string | null,
+    isGuest = false
+  ): Promise<boolean> {
+    const clean = isGuest ? null : linkedPersonName?.trim() || null;
+
+    if (IS_TEST_MODE) {
+      const members = loadTestMembers();
+      const idx = members.findIndex(
+        (m) => m.unitId === unitId && m.userId === targetUserId
+      );
+      if (idx < 0) return false;
+      members[idx].linkedPersonName = clean || undefined;
+      members[idx].isGuest = isGuest;
+      saveTestMembers(members);
+      return true;
+    }
+
+    const { error } = await supabase.rpc('admin_assign_member_person', {
+      p_unit_id: unitId,
+      p_target_user_id: targetUserId,
+      p_linked_person_name: clean,
+      p_is_guest: isGuest,
+    });
+    return !error;
+  },
+
+  async setUnitHidden(
+    unitId: string,
+    userId: string,
+    hidden: boolean
+  ): Promise<boolean> {
+    if (IS_TEST_MODE) {
+      const members = loadTestMembers();
+      const idx = members.findIndex(
+        (m) => m.unitId === unitId && m.userId === userId
+      );
+      if (idx < 0) return false;
+      members[idx].isHidden = hidden;
+      saveTestMembers(members);
+      return true;
+    }
+
+    const { error } = await supabase.rpc('set_unit_hidden', {
+      p_unit_id: unitId,
+      p_hidden: hidden,
+    });
+    return !error;
   },
 
   async listUnitMembers(unitId: string): Promise<UnitMemberRecord[]> {
@@ -309,11 +702,13 @@ export const unitService = {
       const members = loadTestMembers().filter((m) => m.unitId === unitId);
       return members.map((m) => ({
         userId: m.userId,
+        accountCode: m.accountCode,
         email: m.email || '',
         displayName: m.displayName || m.email || 'Thành viên',
         role: m.role,
         linkedPersonName: m.linkedPersonName,
         isOwner: targetUnit?.ownerId === m.userId,
+        isGuest: Boolean(m.isGuest),
         joinedAt: m.joinedAt,
       }));
     }
@@ -322,7 +717,9 @@ export const unitService = {
       supabase.from('units').select('owner_id').eq('id', unitId).maybeSingle(),
       supabase
         .from('unit_members')
-        .select('user_id, role, linked_person_name, display_name, email, joined_at')
+        .select(
+          'user_id, role, linked_person_name, display_name, email, is_guest, joined_at'
+        )
         .eq('unit_id', unitId)
         .order('joined_at', { ascending: true }),
     ]);
@@ -337,6 +734,7 @@ export const unitService = {
         linked_person_name?: string | null;
         display_name?: string | null;
         email?: string | null;
+        is_guest?: boolean;
         joined_at?: string;
       };
       return {
@@ -346,6 +744,7 @@ export const unitService = {
         role: r.role,
         linkedPersonName: r.linked_person_name || undefined,
         isOwner: ownerId === r.user_id,
+        isGuest: Boolean(r.is_guest),
         joinedAt: r.joined_at,
       };
     });
@@ -354,13 +753,13 @@ export const unitService = {
   async renameUnit(unitId: string, newName: string): Promise<string> {
     const clean = newName.trim();
     if (!clean) {
-      throw new Error('Tên đơn vị không được để trống!');
+      throw new Error('Tên nhóm gác không được để trống!');
     }
 
     if (IS_TEST_MODE) {
       const units = loadTestUnits();
       const idx = units.findIndex((u) => u.id === unitId);
-      if (idx < 0) throw new Error('Không tìm thấy đơn vị!');
+      if (idx < 0) throw new Error('Không tìm thấy nhóm gác!');
       units[idx].name = clean;
       saveTestUnits(units);
       return clean;
@@ -371,7 +770,7 @@ export const unitService = {
       p_name: clean,
     });
     if (error) {
-      throw new Error(error.message || 'Không thể đổi tên đơn vị');
+      throw new Error(error.message || 'Không thể đổi tên nhóm gác');
     }
     return (data as string) || clean;
   },
@@ -382,7 +781,7 @@ export const unitService = {
     if (IS_TEST_MODE) {
       const units = loadTestUnits();
       const idx = units.findIndex((u) => u.id === unitId);
-      if (idx < 0) throw new Error('Không tìm thấy đơn vị!');
+      if (idx < 0) throw new Error('Không tìm thấy nhóm gác!');
       units[idx].inviteCode = newCode;
       saveTestUnits(units);
       return newCode;
@@ -393,7 +792,7 @@ export const unitService = {
       p_new_code: newCode,
     });
     if (error) {
-      throw new Error(error.message || 'Không thể tạo mã mời mới');
+      throw new Error(error.message || 'Không thể tạo mã nhóm mới');
     }
     return (data as string) || newCode;
   },
@@ -406,7 +805,7 @@ export const unitService = {
     if (IS_TEST_MODE) {
       const unit = loadTestUnits().find((u) => u.id === unitId);
       if (unit && unit.ownerId === targetUserId && role !== 'admin') {
-        throw new Error('Không thể hạ quyền của Chủ đơn vị!');
+        throw new Error('Không thể hạ quyền của Người lập nhóm!');
       }
       const members = loadTestMembers();
       const idx = members.findIndex(
@@ -418,7 +817,7 @@ export const unitService = {
           (m) => m.unitId === unitId && m.role === 'admin'
         ).length;
         if (adminCount <= 1) {
-          throw new Error('Đơn vị phải giữ lại ít nhất 1 Admin!');
+          throw new Error('Nhóm gác phải giữ lại ít nhất 1 Quản trị viên!');
         }
       }
       members[idx].role = role;
@@ -437,13 +836,29 @@ export const unitService = {
     return true;
   },
 
-  async removeOrLeaveUnit(unitId: string, targetUserId: string): Promise<boolean> {
+  async removeOrLeaveUnit(
+    unitId: string,
+    targetUserId: string,
+    requesterUserId?: string
+  ): Promise<boolean> {
     if (IS_TEST_MODE) {
       const unit = loadTestUnits().find((u) => u.id === unitId);
-      if (unit && unit.ownerId === targetUserId) {
-        throw new Error('Chủ đơn vị không thể tự rời đơn vị (hãy dùng Xóa đơn vị)!');
-      }
+      if (!unit) throw new Error('Nhóm gác không tồn tại!');
       const members = loadTestMembers();
+      if (requesterUserId) {
+        const requester = members.find(
+          (m) => m.unitId === unitId && m.userId === requesterUserId
+        );
+        if (!requester || requester.role !== 'admin') {
+          throw new Error('Thành viên không thể tự thoát nhóm; chỉ có thể Ẩn nhóm!');
+        }
+        if (targetUserId === requesterUserId && requester.role !== 'admin') {
+          throw new Error('Thành viên không thể tự thoát nhóm; chỉ có thể Ẩn nhóm!');
+        }
+      }
+      if (unit.ownerId === targetUserId) {
+        throw new Error('Không thể xóa Người lập nhóm!');
+      }
       const next = members.filter(
         (m) => !(m.unitId === unitId && m.userId === targetUserId)
       );
@@ -456,7 +871,7 @@ export const unitService = {
       p_target_user_id: targetUserId,
     });
     if (error) {
-      throw new Error(error.message || 'Không thể xóa/rời đơn vị');
+      throw new Error(error.message || 'Không thể xóa thành viên');
     }
     return true;
   },
@@ -466,11 +881,20 @@ export const unitService = {
       const units = loadTestUnits();
       const target = units.find((u) => u.id === unitId);
       if (!target) return false;
-      if (requesterUserId && target.ownerId !== requesterUserId) {
-        throw new Error('Chỉ Chủ đơn vị mới có quyền xóa đơn vị!');
+      const members = loadTestMembers();
+      if (requesterUserId) {
+        const callerMember = members.find(
+          (m) => m.unitId === unitId && m.userId === requesterUserId
+        );
+        const isAllowed =
+          target.ownerId === requesterUserId || callerMember?.role === 'admin';
+        if (!isAllowed) {
+          throw new Error('Chỉ Quản trị viên mới có quyền xóa nhóm gác!');
+        }
       }
       saveTestUnits(units.filter((u) => u.id !== unitId));
-      saveTestMembers(loadTestMembers().filter((m) => m.unitId !== unitId));
+      saveTestMembers(members.filter((m) => m.unitId !== unitId));
+      saveTestInvitations(loadTestInvitations().filter((i) => i.unitId !== unitId));
       const ls = getStorage();
       if (ls) {
         try {
@@ -487,7 +911,7 @@ export const unitService = {
       p_unit_id: unitId,
     });
     if (error) {
-      throw new Error(error.message || 'Không thể xóa đơn vị');
+      throw new Error(error.message || 'Không thể xóa nhóm gác');
     }
     clearCachedUnitState(unitId);
     return true;
@@ -498,26 +922,7 @@ export const unitService = {
     userId: string,
     personName: string
   ): Promise<boolean> {
-    const clean = personName.trim() || null;
-
-    if (IS_TEST_MODE) {
-      const members = loadTestMembers();
-      const idx = members.findIndex(
-        (m) => m.unitId === unitId && m.userId === userId
-      );
-      if (idx < 0) return false;
-      members[idx].linkedPersonName = clean || undefined;
-      saveTestMembers(members);
-      return true;
-    }
-
-    const { error } = await supabase
-      .from('unit_members')
-      .update({ linked_person_name: clean })
-      .eq('unit_id', unitId)
-      .eq('user_id', userId);
-
-    return !error;
+    return this.setMyUnitIdentity(unitId, userId, personName || null, false);
   },
 
   async fetchUnitUpdatedAt(unitId: string): Promise<string | null> {

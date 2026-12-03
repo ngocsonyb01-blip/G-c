@@ -1,22 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   Building2,
   Check,
   Copy,
   Crown,
   Edit3,
-  KeyRound,
+  EyeOff,
   Link2,
   LogOut,
   Plus,
-  RefreshCw,
+  Send,
   Shield,
   Trash2,
   Unlink,
   UserCheck,
   UserMinus,
+  UserPlus,
   Users,
+  UserX,
+  X,
 } from 'lucide-react';
+import { formatShortNameFromFull } from '../../domain/personnel.utils';
 import { authService } from '../../services/auth.service';
 import { useDutyStore } from '../../store/useDutyStore';
 import { AuthProviderId } from '../../types/duty.types';
@@ -28,25 +33,35 @@ export const AccountAndUnitsSheet: React.FC = () => {
   const authUser = useDutyStore((s) => s.authUser);
   const units = useDutyStore((s) => s.units);
   const unitMembers = useDutyStore((s) => s.unitMembers);
+  const unitPendingInvitations = useDutyStore((s) => s.unitPendingInvitations);
   const activeUnitId = useDutyStore((s) => s.activeUnitId);
   const personnel = useDutyStore((s) => s.personnel);
   const linkOAuthProvider = useDutyStore((s) => s.linkOAuthProvider);
   const unlinkOAuthProvider = useDutyStore((s) => s.unlinkOAuthProvider);
   const setOrUpdateEmailPassword = useDutyStore((s) => s.setOrUpdateEmailPassword);
   const updateAccountProfileName = useDutyStore((s) => s.updateAccountProfileName);
-  const switchUnit = useDutyStore((s) => s.switchUnit);
+  const enterUnit = useDutyStore((s) => s.enterUnit);
+  const exitActiveUnit = useDutyStore((s) => s.exitActiveUnit);
   const createUnit = useDutyStore((s) => s.createUnit);
-  const joinUnit = useDutyStore((s) => s.joinUnit);
+  const inviteMemberByQuery = useDutyStore((s) => s.inviteMemberByQuery);
+  const cancelUnitInvitation = useDutyStore((s) => s.cancelUnitInvitation);
   const linkPersonInActiveUnit = useDutyStore((s) => s.linkPersonInActiveUnit);
-  const loadActiveUnitMembers = useDutyStore((s) => s.loadActiveUnitMembers);
-  const renameActiveUnit = useDutyStore((s) => s.renameActiveUnit);
-  const regenerateActiveUnitInviteCode = useDutyStore(
-    (s) => s.regenerateActiveUnitInviteCode
+  const selectGuestModeInActiveUnit = useDutyStore(
+    (s) => s.selectGuestModeInActiveUnit
   );
+  const adminAssignMemberPerson = useDutyStore((s) => s.adminAssignMemberPerson);
+  const adminCreatePersonAndAssign = useDutyStore(
+    (s) => s.adminCreatePersonAndAssign
+  );
+  const toggleHideUnit = useDutyStore((s) => s.toggleHideUnit);
+  const deleteUnitById = useDutyStore((s) => s.deleteUnitById);
+  const loadActiveUnitMembers = useDutyStore((s) => s.loadActiveUnitMembers);
+  const loadActiveUnitPendingInvitations = useDutyStore(
+    (s) => s.loadActiveUnitPendingInvitations
+  );
+  const renameActiveUnit = useDutyStore((s) => s.renameActiveUnit);
   const updateUnitMemberRole = useDutyStore((s) => s.updateUnitMemberRole);
   const removeUnitMember = useDutyStore((s) => s.removeUnitMember);
-  const leaveActiveUnit = useDutyStore((s) => s.leaveActiveUnit);
-  const deleteActiveUnit = useDutyStore((s) => s.deleteActiveUnit);
   const signOutAccount = useDutyStore((s) => s.signOutAccount);
   const openConfirm = useDutyStore((s) => s.openConfirm);
   const showToast = useDutyStore((s) => s.showToast);
@@ -60,36 +75,45 @@ export const AccountAndUnitsSheet: React.FC = () => {
   const [linkingOAuth, setLinkingOAuth] = useState<'google' | 'facebook' | null>(null);
   const [linkEmailDraft, setLinkEmailDraft] = useState('');
 
-  // Active unit editing states
+  // Active group editing & invitation
   const [renamingUnit, setRenamingUnit] = useState(false);
   const [unitNameDraft, setUnitNameDraft] = useState('');
+  const [inviteQuery, setInviteQuery] = useState('');
+  const [creatingForUserId, setCreatingForUserId] = useState<string | null>(null);
+  const [newPersonFull, setNewPersonFull] = useState('');
+  const [newPersonShort, setNewPersonShort] = useState('');
 
-  // Create / join unit
+  // Quick create group
+  const [showCreate, setShowCreate] = useState(false);
   const [newUnitName, setNewUnitName] = useState('');
   const [newUnitSample, setNewUnitSample] = useState(false);
-  const [joinCode, setJoinCode] = useState('');
-  const [subMode, setSubMode] = useState<'none' | 'create' | 'join'>('none');
 
   const isTestSandbox = authService.isTestSandbox();
 
   useEffect(() => {
     if (activeModal === 'accountUnits' && activeUnitId) {
       void loadActiveUnitMembers();
+      void loadActiveUnitPendingInvitations();
     }
-  }, [activeModal, activeUnitId, loadActiveUnitMembers]);
+  }, [
+    activeModal,
+    activeUnitId,
+    loadActiveUnitMembers,
+    loadActiveUnitPendingInvitations,
+  ]);
 
   if (!authUser) return null;
 
   const activeUnit = units.find((u) => u.unitId === activeUnitId) || null;
   const isCurrentUnitAdmin = activeUnit?.role === 'admin';
+  const visibleUnits = units.filter((u) => !u.isHidden);
 
-  const handleCopyInvite = async () => {
-    if (!activeUnit?.inviteCode) return;
+  const handleCopyAccountCode = async () => {
     try {
-      await navigator.clipboard.writeText(activeUnit.inviteCode);
-      showToast(`Đã chép mã mời ${activeUnit.inviteCode}`, 'success');
+      await navigator.clipboard.writeText(authUser.accountCode);
+      showToast(`Đã chép mã định danh ${authUser.accountCode}`, 'success');
     } catch {
-      showToast(`Mã mời: ${activeUnit.inviteCode}`, 'info');
+      showToast(`Mã định danh: ${authUser.accountCode}`, 'info');
     }
   };
 
@@ -103,11 +127,11 @@ export const AccountAndUnitsSheet: React.FC = () => {
     <BottomSheet
       open={activeModal === 'accountUnits'}
       onClose={closeModal}
-      title="Tài khoản & Đơn vị"
-      subtitle={authUser.email || authUser.fullName}
+      title="Nhóm gác & Tài khoản"
+      subtitle={`${authUser.fullName} • ${authUser.accountCode}`}
     >
       <div className="p-4 space-y-4">
-        {/* 1. Account & Identity Linking */}
+        {/* 1. Account, Account Code & Identity Linking */}
         <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
@@ -161,6 +185,26 @@ export const AccountAndUnitsSheet: React.FC = () => {
             <span className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-extrabold shrink-0">
               1 tài khoản chung
             </span>
+          </div>
+
+          {/* Personal Account Code */}
+          <div className="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-3 py-2 gap-2">
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold text-slate-500">
+                Mã định danh tài khoản của bạn
+              </div>
+              <div className="text-xs font-black tracking-widest text-slate-900">
+                {authUser.accountCode}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyAccountCode()}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 shrink-0"
+            >
+              <Copy className="w-3.5 h-3.5 text-[#10B981]" />
+              <span>Chép mã</span>
+            </button>
           </div>
 
           <div className="pt-1 space-y-1.5">
@@ -261,7 +305,6 @@ export const AccountAndUnitsSheet: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Inline Email + Password attach/update */}
                   {p.id === 'email' && showEmailForm && (
                     <div className="pt-1.5 border-t border-slate-100 space-y-2">
                       <input
@@ -306,7 +349,6 @@ export const AccountAndUnitsSheet: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Inline Sandbox OAuth Link email picker */}
                   {isTestSandbox && linkingOAuth === p.id && !linked && (
                     <div className="pt-1.5 border-t border-slate-100 space-y-1.5">
                       <div className="text-[10px] font-bold text-slate-500">
@@ -349,7 +391,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
           </div>
         </div>
 
-        {/* 2. Current Unit Info, Person Link & Member Management */}
+        {/* 2. Active Guard Group: Invites, Identity & Member Assignment */}
         {activeUnit && (
           <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -360,7 +402,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                     value={unitNameDraft}
                     onChange={(e) => setUnitNameDraft(e.target.value)}
                     className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-bold outline-none"
-                    placeholder="Tên đơn vị..."
+                    placeholder="Tên nhóm gác..."
                   />
                   <button
                     type="button"
@@ -393,7 +435,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                         setUnitNameDraft(activeUnit.unitName);
                         setRenamingUnit(true);
                       }}
-                      title="Đổi tên đơn vị"
+                      title="Đổi tên nhóm gác"
                       className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                     >
                       <Edit3 className="w-3 h-3" />
@@ -414,162 +456,306 @@ export const AccountAndUnitsSheet: React.FC = () => {
                 ) : (
                   <Shield className="w-3 h-3" />
                 )}
-                {activeUnit.isOwner
-                  ? 'Chủ đơn vị'
-                  : isCurrentUnitAdmin
-                  ? 'Admin'
-                  : 'Thành viên'}
+                {isCurrentUnitAdmin ? 'Quản trị viên' : 'Thành viên'}
               </span>
             </div>
 
-            <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 gap-2">
-              <div className="min-w-0">
-                <div className="text-[10px] font-bold text-slate-500">
-                  Mã mời tham gia đơn vị
+            {/* Admin: Invite Member by Gmail or Personal Account Code */}
+            {isCurrentUnitAdmin && (
+              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 space-y-2">
+                <div className="text-[11px] font-extrabold text-emerald-950 flex items-center gap-1">
+                  <UserPlus className="w-3.5 h-3.5 text-[#10B981]" />
+                  <span>Mời thành viên vào nhóm gác:</span>
                 </div>
-                <div className="text-xs font-black tracking-widest text-slate-900">
-                  {activeUnit.inviteCode}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                {isCurrentUnitAdmin && (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="Nhập Gmail hoặc mã TK-XXXXXX..."
+                    value={inviteQuery}
+                    onChange={(e) => setInviteQuery(e.target.value)}
+                    className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-[#10B981]"
+                  />
                   <button
                     type="button"
-                    onClick={() =>
-                      openConfirm({
-                        title: 'Tạo mã mời mới',
-                        message:
-                          'Mã mời cũ sẽ hết hiệu lực ngay lập tức. Các thành viên đã vào đơn vị vẫn giữ nguyên.',
-                        confirmLabel: 'Đổi mã mới',
-                        tone: 'warning',
-                        onConfirm: () => void regenerateActiveUnitInviteCode(),
-                      })
-                    }
-                    title="Đổi mã mời mới"
-                    className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+                    onClick={async () => {
+                      if (!inviteQuery.trim()) return;
+                      const ok = await inviteMemberByQuery(inviteQuery);
+                      if (ok) setInviteQuery('');
+                    }}
+                    className="px-3 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold inline-flex items-center gap-1 shrink-0"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Mời</span>
+                  </button>
+                </div>
+
+                {unitPendingInvitations.length > 0 && (
+                  <div className="space-y-1 pt-1">
+                    <div className="text-[10px] font-bold text-emerald-800">
+                      Đang chờ đồng ý ({unitPendingInvitations.length}):
+                    </div>
+                    {unitPendingInvitations.map((inv) => (
+                      <div
+                        key={inv.id}
+                        className="flex items-center justify-between gap-2 bg-white border border-emerald-200/80 rounded-lg px-2.5 py-1.5"
+                      >
+                        <span className="text-[11px] font-bold text-slate-700 truncate">
+                          {inv.targetAccountCode
+                            ? `${inv.targetAccountCode} (${inv.targetEmail || ''})`
+                            : inv.targetEmail}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void cancelUnitInvitation(inv.id)}
+                          className="text-[10px] font-bold text-rose-600 hover:underline shrink-0"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Self Identity Selector + Guest Switch */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-slate-600 flex items-center gap-1">
+                <UserCheck className="w-3.5 h-3.5 text-[#10B981]" />
+                <span>Danh tính của bạn trong danh sách nhóm gác:</span>
+              </label>
+              <div className="flex gap-1.5">
+                <select
+                  value={activeUnit.isGuest ? '' : activeUnit.linkedPersonName || ''}
+                  onChange={(e) => void linkPersonInActiveUnit(e.target.value)}
+                  className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-[#10B981]"
+                >
+                  <option value="">
+                    {activeUnit.isGuest ? '— Đang ở Chế độ Khách —' : '— Chưa chọn tên —'}
+                  </option>
+                  {personnel.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.name}
+                      {p.fullName && p.fullName !== p.name ? ` (${p.fullName})` : ''}
+                    </option>
+                  ))}
+                </select>
+                {!activeUnit.isGuest && (
+                  <button
+                    type="button"
+                    onClick={() => void selectGuestModeInActiveUnit()}
+                    title="Chưa có tên trong danh sách -> Vào Chế độ Khách"
+                    className="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0"
+                  >
+                    <UserX className="w-3.5 h-3.5" />
+                    <span>Khách</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={handleCopyInvite}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                >
-                  <Copy className="w-3.5 h-3.5 text-[#10B981]" />
-                  <span>Chép mã</span>
-                </button>
               </div>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
-                <UserCheck className="w-3.5 h-3.5 text-[#10B981]" />
-                <span>Gắn tên quân số của bạn trong đơn vị này:</span>
-              </label>
-              <select
-                value={activeUnit.linkedPersonName || ''}
-                onChange={(e) => void linkPersonInActiveUnit(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-[#10B981]"
-              >
-                <option value="">— Chưa gắn tên —</option>
-                {personnel.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name}
-                    {p.fullName && p.fullName !== p.name ? ` (${p.fullName})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Unit Members List */}
+            {/* Group Members List + Admin Assignment / Create New Person */}
             {unitMembers.length > 0 && (
               <div className="pt-2 border-t border-slate-100 space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-700">
                   <Users className="w-3.5 h-3.5 text-[#FF1744]" />
-                  <span>Thành viên đơn vị ({unitMembers.length})</span>
+                  <span>Thành viên nhóm ({unitMembers.length})</span>
                 </div>
-                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
                   {unitMembers.map((m) => {
                     const isSelf = m.userId === authUser.id;
+                    const isCreatingHere = creatingForUserId === m.userId;
+
                     return (
                       <div
                         key={m.userId}
-                        className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-2"
+                        className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 space-y-2"
                       >
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-800 truncate flex items-center gap-1">
-                            <span>{m.displayName}</span>
-                            {isSelf && (
-                              <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                                Bạn
-                              </span>
-                            )}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-800 truncate flex items-center gap-1">
+                              <span>{m.displayName}</span>
+                              {isSelf && (
+                                <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                  Bạn
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {m.accountCode ? `${m.accountCode} • ` : ''}
+                              {m.email}
+                            </div>
                           </div>
-                          <div className="text-[10px] text-slate-500 truncate">
-                            {m.linkedPersonName
-                              ? `Quân số: ${m.linkedPersonName}`
-                              : m.email || 'Chưa gắn quân số'}
-                          </div>
-                        </div>
 
-                        <div className="flex items-center gap-1 shrink-0">
-                          {isCurrentUnitAdmin && !m.isOwner ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void updateUnitMemberRole(
-                                    m.userId,
-                                    m.role === 'admin' ? 'member' : 'admin'
-                                  )
-                                }
-                                title={
-                                  m.role === 'admin' ? 'Hạ xuống Thành viên' : 'Cấp quyền Admin'
-                                }
-                                className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
-                                  m.role === 'admin'
-                                    ? 'bg-[#FF1744]/10 text-[#FF1744]'
-                                    : 'bg-white border border-slate-200 text-slate-600'
-                                }`}
-                              >
-                                {m.role === 'admin' ? 'Admin' : 'Thành viên'}
-                              </button>
-                              {!isSelf && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isCurrentUnitAdmin && !m.isOwner ? (
+                              <>
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    openConfirm({
-                                      title: 'Mời thành viên ra khỏi đơn vị',
-                                      message: `Xóa ${m.displayName} khỏi đơn vị "${activeUnit.unitName}"?`,
-                                      confirmLabel: 'Xóa',
-                                      tone: 'danger',
-                                      onConfirm: () => void removeUnitMember(m.userId),
-                                    })
+                                    void updateUnitMemberRole(
+                                      m.userId,
+                                      m.role === 'admin' ? 'member' : 'admin'
+                                    )
                                   }
-                                  title="Xóa khỏi đơn vị"
-                                  className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
+                                    m.role === 'admin'
+                                      ? 'bg-[#FF1744]/10 text-[#FF1744]'
+                                      : 'bg-white border border-slate-200 text-slate-600'
+                                  }`}
                                 >
-                                  <UserMinus className="w-3.5 h-3.5" />
+                                  {m.role === 'admin' ? 'Quản trị viên' : 'Thành viên'}
                                 </button>
-                              )}
-                            </>
-                          ) : (
-                            <span
-                              className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
-                                m.role === 'admin'
-                                  ? 'bg-[#FF1744]/10 text-[#FF1744]'
-                                  : 'bg-slate-200/70 text-slate-600'
-                              }`}
-                            >
-                              {m.isOwner
-                                ? 'Chủ ĐV'
-                                : m.role === 'admin'
-                                ? 'Admin'
-                                : 'Thành viên'}
-                            </span>
-                          )}
+                                {!isSelf && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openConfirm({
+                                        title: 'Xóa thành viên khỏi nhóm',
+                                        message: `Xóa ${m.displayName} khỏi nhóm gác "${activeUnit.unitName}"?`,
+                                        confirmLabel: 'Xóa',
+                                        tone: 'danger',
+                                        onConfirm: () => void removeUnitMember(m.userId),
+                                      })
+                                    }
+                                    title="Xóa khỏi nhóm"
+                                    className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                  >
+                                    <UserMinus className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              <span
+                                className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
+                                  m.role === 'admin'
+                                    ? 'bg-[#FF1744]/10 text-[#FF1744]'
+                                    : 'bg-slate-200/70 text-slate-600'
+                                }`}
+                              >
+                                {m.isOwner
+                                  ? 'Quản trị (Chủ nhóm)'
+                                  : m.role === 'admin'
+                                  ? 'Quản trị viên'
+                                  : 'Thành viên'}
+                              </span>
+                            )}
+                          </div>
                         </div>
+
+                        {/* Member identity display / Admin assignment controls */}
+                        {isCurrentUnitAdmin ? (
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <select
+                                value={m.isGuest ? '' : m.linkedPersonName || ''}
+                                onChange={(e) =>
+                                  void adminAssignMemberPerson(m.userId, e.target.value)
+                                }
+                                className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 outline-none"
+                              >
+                                <option value="">
+                                  {m.isGuest
+                                    ? '— Đang là Khách (chọn tên hoặc tạo mới) —'
+                                    : '— Chưa gắn tên quân số —'}
+                                </option>
+                                {personnel.map((p) => (
+                                  <option key={p.name} value={p.name}>
+                                    {p.name}
+                                    {p.fullName && p.fullName !== p.name
+                                      ? ` (${p.fullName})`
+                                      : ''}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isCreatingHere) {
+                                    setCreatingForUserId(null);
+                                  } else {
+                                    setCreatingForUserId(m.userId);
+                                    setNewPersonFull(m.displayName);
+                                    setNewPersonShort(
+                                      formatShortNameFromFull(m.displayName)
+                                    );
+                                  }
+                                }}
+                                className="px-2 py-1.5 rounded-lg bg-[#FF1744]/10 hover:bg-[#FF1744]/20 text-[#FF1744] text-[10px] font-extrabold shrink-0"
+                              >
+                                + Tạo tên
+                              </button>
+                            </div>
+
+                            {isCreatingHere && (
+                              <div className="rounded-lg bg-white border border-slate-200 p-2 space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] font-bold text-slate-600">
+                                    Tạo mới trong danh sách quân số &amp; gắn cho {m.displayName}:
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setCreatingForUserId(null)}
+                                    className="text-slate-400 hover:text-slate-600"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <input
+                                    type="text"
+                                    placeholder="Họ và tên đầy đủ..."
+                                    value={newPersonFull}
+                                    onChange={(e) => {
+                                      setNewPersonFull(e.target.value);
+                                      setNewPersonShort(
+                                        formatShortNameFromFull(e.target.value)
+                                      );
+                                    }}
+                                    className="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-semibold outline-none"
+                                  />
+                                  <input
+                                    type="text"
+                                    placeholder="Tên rút gọn (vd: N.V.An)..."
+                                    value={newPersonShort}
+                                    onChange={(e) => setNewPersonShort(e.target.value)}
+                                    className="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-bold outline-none"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const ok = await adminCreatePersonAndAssign(
+                                      m.userId,
+                                      newPersonFull,
+                                      newPersonShort
+                                    );
+                                    if (ok) setCreatingForUserId(null);
+                                  }}
+                                  className="w-full py-1.5 rounded-lg bg-[#10B981] text-white text-[11px] font-extrabold"
+                                >
+                                  Tạo tên trong danh sách &amp; Gắn ngay
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="text-[10px]">
+                            {m.isGuest ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                                <UserX className="w-3 h-3" />
+                                Chế độ Khách (chờ Quản trị viên thêm tên)
+                              </span>
+                            ) : m.linkedPersonName ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold">
+                                <UserCheck className="w-3 h-3" />
+                                Quân số: {m.linkedPersonName}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">Chưa gắn tên quân số</span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -577,81 +763,62 @@ export const AccountAndUnitsSheet: React.FC = () => {
               </div>
             )}
 
-            {/* Leave or Delete active unit */}
-            <div className="pt-1 flex justify-end">
-              {activeUnit.isOwner ? (
+            {/* Group Actions: Hide (everybody) or Delete (Admin only) — NO Leave */}
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => void toggleHideUnit(activeUnit.unitId, true)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-slate-900"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Ẩn nhóm khỏi trang chủ</span>
+              </button>
+
+              {isCurrentUnitAdmin && (
                 <button
                   type="button"
                   onClick={() =>
                     openConfirm({
-                      title: `Xóa đơn vị "${activeUnit.unitName}"`,
+                      title: `Xóa nhóm gác "${activeUnit.unitName}"`,
                       message:
-                        'Toàn bộ lịch gác, quân số và thành viên của đơn vị này sẽ bị xóa vĩnh viễn!',
+                        'Toàn bộ lịch gác, quân số và thành viên của nhóm này sẽ bị xóa vĩnh viễn!',
                       confirmLabel: 'Xóa vĩnh viễn',
                       tone: 'danger',
-                      onConfirm: () => void deleteActiveUnit(),
+                      onConfirm: () => void deleteUnitById(activeUnit.unitId),
                     })
                   }
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Xóa đơn vị này</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    openConfirm({
-                      title: `Rời đơn vị "${activeUnit.unitName}"`,
-                      message:
-                        'Bạn sẽ không còn xem được lịch của đơn vị này trừ khi nhập mã mời lại.',
-                      confirmLabel: 'Rời đơn vị',
-                      tone: 'warning',
-                      onConfirm: () => void leaveActiveUnit(),
-                    })
-                  }
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:underline"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Rời khỏi đơn vị</span>
+                  <span>Xóa nhóm gác</span>
                 </button>
               )}
             </div>
           </div>
         )}
 
-        {/* 3. Unit Switcher & Add/Join */}
+        {/* 3. Back to Group Hub & Quick Switch */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-extrabold text-slate-800">
-              Đơn vị của bạn ({units.length})
+              Chuyển nhanh nhóm gác ({visibleUnits.length})
             </span>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                onClick={() => setSubMode(subMode === 'create' ? 'none' : 'create')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FF1744]/10 text-[#FF1744] text-[10px] font-extrabold"
-              >
-                <Plus className="w-3 h-3" />
-                Tạo mới
-              </button>
-              <button
-                type="button"
-                onClick={() => setSubMode(subMode === 'join' ? 'none' : 'join')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-extrabold"
-              >
-                <KeyRound className="w-3 h-3" />
-                Nhập mã mời
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowCreate((v) => !v)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FF1744]/10 text-[#FF1744] text-[10px] font-extrabold"
+            >
+              <Plus className="w-3 h-3" />
+              Tạo nhóm mới
+            </button>
           </div>
 
-          {subMode === 'create' && (
+          {showCreate && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-2">
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="Tên đơn vị mới..."
+                  placeholder="Tên nhóm gác mới..."
                   value={newUnitName}
                   onChange={(e) => setNewUnitName(e.target.value)}
                   className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none"
@@ -663,7 +830,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                     const ok = await createUnit(newUnitName, newUnitSample);
                     if (ok) {
                       setNewUnitName('');
-                      setSubMode('none');
+                      setShowCreate(false);
                     }
                   }}
                   className="px-3 py-2 rounded-xl bg-[#FF1744] text-white text-xs font-bold"
@@ -683,62 +850,47 @@ export const AccountAndUnitsSheet: React.FC = () => {
             </div>
           )}
 
-          {subMode === 'join' && (
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Mã mời (vd: GAC-XXXX)"
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs font-extrabold uppercase outline-none"
-              />
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!joinCode.trim()) return;
-                  const ok = await joinUnit(joinCode);
-                  if (ok) {
-                    setJoinCode('');
-                    setSubMode('none');
-                  }
-                }}
-                className="px-3 py-2 rounded-xl bg-[#10B981] text-white text-xs font-bold"
-              >
-                Vào
-              </button>
-            </div>
+          {activeUnitId && (
+            <button
+              type="button"
+              onClick={exitActiveUnit}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-extrabold text-slate-700 flex items-center justify-center gap-1.5"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Về trang danh sách nhóm gác</span>
+            </button>
           )}
 
-          <div className="space-y-1.5">
-            {units.map((u) => {
-              const isAct = u.unitId === activeUnitId;
-              return (
-                <button
-                  key={u.unitId}
-                  type="button"
-                  onClick={() => {
-                    if (!isAct) void switchUnit(u.unitId);
-                  }}
-                  className={`w-full px-3 py-2.5 rounded-xl border text-left flex items-center justify-between transition-colors ${
-                    isAct
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-bold'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="text-xs truncate">{u.unitName}</span>
-                  <span className="text-[10px] font-bold opacity-75">
-                    {isAct
-                      ? 'Đang mở'
-                      : u.isOwner
-                      ? 'Chủ ĐV'
-                      : u.role === 'admin'
-                      ? 'Admin'
-                      : 'Thành viên'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {visibleUnits.length > 0 && (
+            <div className="space-y-1.5">
+              {visibleUnits.map((u) => {
+                const isAct = u.unitId === activeUnitId;
+                return (
+                  <button
+                    key={u.unitId}
+                    type="button"
+                    onClick={() => {
+                      if (!isAct) void enterUnit(u.unitId);
+                    }}
+                    className={`w-full px-3 py-2.5 rounded-xl border text-left flex items-center justify-between transition-colors ${
+                      isAct
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-bold'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="text-xs truncate">{u.unitName}</span>
+                    <span className="text-[10px] font-bold opacity-75">
+                      {isAct
+                        ? 'Đang mở'
+                        : u.role === 'admin'
+                        ? 'Quản trị viên'
+                        : 'Thành viên'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* 4. Sign out */}

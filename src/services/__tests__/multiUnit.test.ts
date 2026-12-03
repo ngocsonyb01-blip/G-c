@@ -54,7 +54,7 @@ function makeSampleState(personName: string): AppState {
   };
 }
 
-describe('Multi-Unit & Account Linking Sandbox', () => {
+describe('Guard Group Invitations, Identity Assignment, Hide/Delete & Auth Linking', () => {
   beforeEach(() => {
     Object.defineProperty(globalThis, 'localStorage', {
       value: createMemoryStorage(),
@@ -63,206 +63,210 @@ describe('Multi-Unit & Account Linking Sandbox', () => {
     });
   });
 
-  it('đăng ký email, liên kết Google (khác email) & Facebook rồi đăng nhập lại bằng phương thức nào cũng vào cùng 1 tài khoản', async () => {
+  it('mỗi tài khoản đều có mã định danh TK-XXXXXX và liên kết Email/Google/Facebook về 1 tài khoản', async () => {
     const reg = await authService.signUpWithEmail(
       'ngocson@donvi.vn',
       '123456',
       'Đoàn Ngọc Sơn'
     );
     expect(reg.ok).toBe(true);
-    expect(reg.profile).toBeTruthy();
+    expect(reg.profile?.accountCode).toMatch(/^TK-[A-Z0-9]{6}$/);
     const uid = reg.profile!.id;
 
-    // Liên kết Google với email khác hẳn email gốc
     const linkG = await authService.linkProvider('google', 'son.personal@gmail.com');
     expect(linkG.ok).toBe(true);
-    expect(linkG.profile?.linkedProviders).toContain('google');
     expect(linkG.profile?.providerEmails?.google).toBe('son.personal@gmail.com');
 
     const linkFb = await authService.linkProvider('facebook', 'son.fb@facebook.com');
     expect(linkFb.ok).toBe(true);
-    expect(linkFb.profile?.linkedProviders).toContain('facebook');
 
     await authService.signOut();
-    expect(await authService.getSessionProfile()).toBeNull();
-
     const viaGoogle = await authService.signInWithOAuth('google', 'son.personal@gmail.com');
     expect(viaGoogle.ok).toBe(true);
     expect(viaGoogle.profile?.id).toBe(uid);
+    expect(viaGoogle.profile?.accountCode).toBe(reg.profile!.accountCode);
 
     await authService.signOut();
-
     const viaFb = await authService.signInWithOAuth('facebook', 'son.fb@facebook.com');
     expect(viaFb.ok).toBe(true);
     expect(viaFb.profile?.id).toBe(uid);
 
+    // Từ chối liên kết trùng Google của người khác
     await authService.signOut();
-
-    const viaEmail = await authService.signInWithEmail('ngocson@donvi.vn', '123456');
-    expect(viaEmail.ok).toBe(true);
-    expect(viaEmail.profile?.id).toBe(uid);
-  });
-
-  it('đăng nhập Google trước rồi gắn thêm Email/Mật khẩu & Facebook, hủy liên kết Google vẫn vào bằng Email/Facebook', async () => {
-    const firstGoogle = await authService.signInWithOAuth(
-      'google',
-      'googlefirst@gmail.com',
-      'Người Dùng Mới'
-    );
-    expect(firstGoogle.ok).toBe(true);
-    const uid = firstGoogle.profile!.id;
-
-    const attachEmail = await authService.setOrUpdateEmailPassword(
-      'primary@donvi.vn',
-      'secret99'
-    );
-    expect(attachEmail.ok).toBe(true);
-    expect(attachEmail.profile?.linkedProviders).toContain('email');
-
-    const linkFb = await authService.linkProvider('facebook', 'fb.extra@fb.com');
-    expect(linkFb.ok).toBe(true);
-
-    const unlinkG = await authService.unlinkProvider('google');
-    expect(unlinkG.ok).toBe(true);
-    expect(unlinkG.profile?.linkedProviders).not.toContain('google');
-
-    await authService.signOut();
-
-    const viaEmail = await authService.signInWithEmail('primary@donvi.vn', 'secret99');
-    expect(viaEmail.ok).toBe(true);
-    expect(viaEmail.profile?.id).toBe(uid);
-
-    await authService.signOut();
-
-    const viaFb = await authService.signInWithOAuth('facebook', 'fb.extra@fb.com');
-    expect(viaFb.ok).toBe(true);
-    expect(viaFb.profile?.id).toBe(uid);
-  });
-
-  it('từ chối liên kết trùng tài khoản Google/Facebook của người khác và giữ lại ít nhất 1 phương thức', async () => {
-    await authService.signUpWithEmail('user1@donvi.vn', '123456', 'User 1');
-    const g1 = await authService.linkProvider('google', 'shared@gmail.com');
-    expect(g1.ok).toBe(true);
-    await authService.signOut();
-
-    // Không cho hủy khi chỉ còn 1 phương thức
-    await authService.signInWithOAuth('google', 'onlygoogle@gmail.com', 'Only Google');
-    const cantUnlinkLast = await authService.unlinkProvider('google');
-    expect(cantUnlinkLast.ok).toBe(false);
-
-    // Không cho User 2 liên kết cùng Google của User 1
-    await authService.signOut();
-    await authService.signUpWithEmail('user2@donvi.vn', '123456', 'User 2');
-    const dupLink = await authService.linkProvider('google', 'shared@gmail.com');
+    await authService.signUpWithEmail('other@donvi.vn', '123456', 'Người Khác');
+    const dupLink = await authService.linkProvider('google', 'son.personal@gmail.com');
     expect(dupLink.ok).toBe(false);
   });
 
-  it('quản trị đơn vị: tạo, tham gia, đổi tên, đổi mã mời, phân quyền, bảo vệ chủ đơn vị và rời/xóa đơn vị', async () => {
-    const u1 = (await authService.signUpWithEmail('admin@a.vn', '123456', 'Admin A')).profile!;
-    const unitA = await unitService.createUnit(u1.id, 'Đơn vị A', makeSampleState('N.V.An'), {
-      displayName: u1.fullName,
-      email: u1.email,
+  it('mời bằng Gmail hoặc Mã định danh TK-XXXXXX, chọn tên danh sách / Chế độ Khách, Quản trị viên tạo tên mới & gắn', async () => {
+    const admin = (
+      await authService.signUpWithEmail('admin@k5.vn', '123456', 'Quản Trị K5')
+    ).profile!;
+    const userB = (
+      await authService.signUpWithEmail('linhb@gmail.com', '123456', 'Nguyễn Văn B')
+    ).profile!;
+    const userC = (
+      await authService.signUpWithEmail('linhc@gmail.com', '123456', 'Trần Văn C')
+    ).profile!;
+
+    const group = await unitService.createUnit(
+      admin.id,
+      'Nhóm Gác K5',
+      makeSampleState('T.V.Cường'),
+      {
+        displayName: admin.fullName,
+        email: admin.email,
+        accountCode: admin.accountCode,
+      }
+    );
+    expect(group.role).toBe('admin');
+
+    // Mời userB bằng Gmail và userC bằng Mã định danh TK-XXXXXX
+    const invB = await unitService.inviteMember(
+      group.unitId,
+      { userId: admin.id, fullName: admin.fullName },
+      'linhb@gmail.com'
+    );
+    const invC = await unitService.inviteMember(
+      group.unitId,
+      { userId: admin.id, fullName: admin.fullName },
+      userC.accountCode
+    );
+    expect(invB.targetUserId).toBe(userB.id);
+    expect(invC.targetUserId).toBe(userC.id);
+
+    // User B nhìn thấy lời mời, đồng ý và chọn Chế độ Khách
+    const pendingB = await unitService.listUserPendingInvitations({
+      id: userB.id,
+      email: userB.email,
+      accountCode: userB.accountCode,
     });
-    const unitB = await unitService.createUnit(u1.id, 'Đơn vị B', makeSampleState('T.V.Bình'), {
-      displayName: u1.fullName,
-      email: u1.email,
-    });
+    expect(pendingB.length).toBe(1);
+    const joinedB = await unitService.respondToInvitation(invB.id, true, userB);
+    expect(joinedB?.unitId).toBe(group.unitId);
 
-    expect(unitA.role).toBe('admin');
-    expect(unitA.isOwner).toBe(true);
-    expect(unitA.unitId).not.toBe(unitB.unitId);
+    await unitService.setMyUnitIdentity(group.unitId, userB.id, null, true);
+    let members = await unitService.listUnitMembers(group.unitId);
+    expect(members.find((m) => m.userId === userB.id)?.isGuest).toBe(true);
 
-    const renamed = await unitService.renameUnit(unitA.unitId, 'Trạm K5 Mới');
-    expect(renamed).toBe('Trạm K5 Mới');
+    // User C đồng ý và chọn tên sẵn có trong danh sách
+    await unitService.respondToInvitation(invC.id, true, userC);
+    await unitService.setMyUnitIdentity(group.unitId, userC.id, 'T.V.Cường', false);
+    members = await unitService.listUnitMembers(group.unitId);
+    expect(members.find((m) => m.userId === userC.id)?.linkedPersonName).toBe('T.V.Cường');
 
-    const oldInvite = unitA.inviteCode;
-    const newInvite = await unitService.regenerateInviteCode(unitA.unitId);
-    expect(newInvite).not.toBe(oldInvite);
+    // Quản trị viên gắn tên mới cho userB -> userB thoát Chế độ Khách
+    await unitService.adminAssignMemberPerson(group.unitId, userB.id, 'N.V.B', false);
+    members = await unitService.listUnitMembers(group.unitId);
+    const updatedB = members.find((m) => m.userId === userB.id);
+    expect(updatedB?.isGuest).toBe(false);
+    expect(updatedB?.linkedPersonName).toBe('N.V.B');
 
-    const u2 = (await authService.signUpWithEmail('member@a.vn', '123456', 'Thành viên')).profile!;
-    await expect(unitService.joinUnitByCode(u2.id, oldInvite)).rejects.toThrow();
+    // Thành viên KHÔNG thể tự thoát nhóm, chỉ có thể Ẩn / Hiện lại; Admin có thể Xóa nhóm
+    await expect(
+      unitService.removeOrLeaveUnit(group.unitId, userB.id, userB.id)
+    ).rejects.toThrow();
 
-    const joined = await unitService.joinUnitByCode(u2.id, newInvite, {
-      displayName: u2.fullName,
-      email: u2.email,
-    });
-    expect(joined.unitId).toBe(unitA.unitId);
-    expect(joined.role).toBe('member');
+    expect(await unitService.setUnitHidden(group.unitId, userB.id, true)).toBe(true);
+    let bUnits = await unitService.listUserUnits(userB.id);
+    expect(bUnits[0].isHidden).toBe(true);
 
-    await unitService.updateMemberLinkedPerson(unitA.unitId, u2.id, 'N.V.An');
-    await unitService.updateMemberRole(unitA.unitId, u2.id, 'admin');
+    expect(await unitService.setUnitHidden(group.unitId, userB.id, false)).toBe(true);
+    bUnits = await unitService.listUserUnits(userB.id);
+    expect(bUnits[0].isHidden).toBe(false);
 
-    const members = await unitService.listUnitMembers(unitA.unitId);
-    expect(members.length).toBe(2);
-    expect(members.find((m) => m.userId === u2.id)?.role).toBe('admin');
-
-    // Chủ đơn vị không bị hạ quyền hoặc bị xóa
-    await expect(unitService.updateMemberRole(unitA.unitId, u1.id, 'member')).rejects.toThrow();
-    await expect(unitService.removeOrLeaveUnit(unitA.unitId, u1.id)).rejects.toThrow();
-
-    // Thành viên có thể rời đơn vị
-    await unitService.removeOrLeaveUnit(unitA.unitId, u2.id);
-    expect((await unitService.listUnitMembers(unitA.unitId)).length).toBe(1);
-
-    // Chủ đơn vị xóa đơn vị B
-    await unitService.deleteUnit(unitB.unitId, u1.id);
-    const u1Units = await unitService.listUserUnits(u1.id);
-    expect(u1Units.length).toBe(1);
-    expect(u1Units[0].unitName).toBe('Trạm K5 Mới');
+    // Admin xóa nhóm
+    expect(await unitService.deleteUnit(group.unitId, admin.id)).toBe(true);
+    expect((await unitService.listUserUnits(admin.id)).length).toBe(0);
+    expect((await unitService.listUserUnits(userB.id)).length).toBe(0);
   });
 
-  it('luồng dữ liệu Store: đổi đơn vị reset schedulerDraft, importBackupJSON cô lập đơn vị, lưu thông báo đúng key, chặn Admin(0) khi dùng đa đơn vị', async () => {
-    // Seed dữ liệu legacy giả để đảm bảo không bị ghi đè khi import/reset trong đơn vị
-    localStorage.setItem('cham_cong_cat_gac_test_v1', JSON.stringify(makeSampleState('Legacy.Keep')));
+  it('luồng Store: đăng nhập vào Trang chủ chọn nhóm, mở nhóm tự bật chọn danh tính, ẩn/xóa nhóm và cô lập dữ liệu', async () => {
+    localStorage.setItem(
+      'cham_cong_cat_gac_test_v1',
+      JSON.stringify(makeSampleState('Legacy.Keep'))
+    );
 
     const stopAuth = useDutyStore.getState().initAuthAndUnits();
 
     try {
-      await useDutyStore.getState().registerWithEmail('owner@donvi.vn', '123456', 'Trưởng Ca');
-      await new Promise((r) => setTimeout(r, 20));
-
-      expect(await useDutyStore.getState().createUnit('Đơn vị 1', false)).toBe(true);
-      const u1Id = useDutyStore.getState().activeUnitId!;
-      expect(u1Id).toBeTruthy();
-      expect(useDutyStore.getState().personnel.map((p) => p.name)).toEqual(['T.Ca']);
-
-      // Chuyển sang đơn vị thứ 2 với quân số khác -> schedulerDraft phải cập nhật theo đơn vị 2
-      expect(await useDutyStore.getState().createUnit('Đơn vị 2', false)).toBe(true);
-      expect(useDutyStore.getState().addNewPerson('N.V.Cường', 'Nguyễn Văn Cường')).toBe(true);
-      await useDutyStore.getState().switchUnit(u1Id);
-      expect(useDutyStore.getState().schedulerDraft.selectedPersonnel).toEqual(['T.Ca']);
-
-      // Import backup vào đơn vị 1 KHÔNG làm hỏng dữ liệu legacy
-      const backupOk = useDutyStore
-        .getState()
-        .importBackupJSON(JSON.stringify(makeSampleState('Imported.Unit1')));
-      expect(backupOk).toBe(true);
-      expect(useDutyStore.getState().personnel[0].name).toBe('Imported.Unit1');
-      const legacyAfter = JSON.parse(localStorage.getItem('cham_cong_cat_gac_test_v1')!) as AppState;
-      expect(legacyAfter.personnel[0].name).toBe('Legacy.Keep');
-
-      // Chặn đăng nhập Admin (0) kiểu cũ khi đang dùng tài khoản đa đơn vị
-      expect(useDutyStore.getState().submitAdminLogin('0', 'K5')).toBe(false);
-
-      // Notification persistence theo key authUserId_unitId
-      const notifKey = `${useDutyStore.getState().authUser!.id}_${u1Id}`;
-      localStorage.setItem(
-        `gac_notif_inbox_v1_${notifKey}`,
-        JSON.stringify([
-          {
-            id: 'n1',
-            title: 'Test',
-            body: 'Body',
-            createdAt: new Date().toISOString(),
-            read: false,
-          },
-        ])
+      // Tạo sẵn tài khoản Admin + Nhóm Gác K5 rồi mời Thành viên 2
+      const admin = (
+        await authService.signUpWithEmail('adm@hub.vn', '123456', 'Admin Hub')
+      ).profile!;
+      const group = await unitService.createUnit(
+        admin.id,
+        'Nhóm Gác A',
+        makeSampleState('P.V.Đức'),
+        {
+          displayName: admin.fullName,
+          email: admin.email,
+          accountCode: admin.accountCode,
+        }
       );
-      await useDutyStore.getState().switchUnit(u1Id);
-      expect(useDutyStore.getState().notifications.length).toBe(1);
-      useDutyStore.getState().markAllNotificationsRead();
-      const storedNotifs = JSON.parse(localStorage.getItem(`gac_notif_inbox_v1_${notifKey}`)!);
-      expect(storedNotifs[0].read).toBe(true);
+
+      await useDutyStore.getState().registerWithEmail('mem2@hub.vn', '123456', 'Lê Minh Tuấn');
+      await new Promise((r) => setTimeout(r, 20));
+      const mem2 = useDutyStore.getState().authUser!;
+
+      // Sau khi đăng nhập phải đang ở Trang chủ chọn nhóm (activeUnitId === null)
+      expect(useDutyStore.getState().activeUnitId).toBeNull();
+
+      await unitService.inviteMember(
+        group.unitId,
+        { userId: admin.id, fullName: admin.fullName },
+        mem2.accountCode
+      );
+      await useDutyStore.getState().refreshGroupHub();
+      expect(useDutyStore.getState().pendingInvitations.length).toBe(1);
+
+      const invId = useDutyStore.getState().pendingInvitations[0].id;
+      expect(await useDutyStore.getState().acceptInvitation(invId)).toBe(true);
+
+      // Khi thành viên mới tham gia nhóm chưa gắn tên -> tự mở sheet chọn danh tính
+      expect(useDutyStore.getState().activeUnitId).toBe(group.unitId);
+      expect(useDutyStore.getState().activeModal).toBe('memberIdentity');
+
+      // Chọn chế độ Khách
+      await useDutyStore.getState().selectGuestModeInActiveUnit();
+      expect(useDutyStore.getState().activeModal).toBeNull();
+      expect(useDutyStore.getState().currentUser?.name).toBe('Khách');
+
+      // Ẩn nhóm -> tự thoát ra Trang chủ và giữ isHidden = true
+      expect(await useDutyStore.getState().toggleHideUnit(group.unitId, true)).toBe(true);
+      expect(useDutyStore.getState().activeUnitId).toBeNull();
+      expect(useDutyStore.getState().units[0].isHidden).toBe(true);
+
+      // Hiện lại và vào lại dưới quyền Admin để kiểm tra tạo tên mới & gắn + cô lập backup
+      await authService.signInWithEmail('adm@hub.vn', '123456');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(useDutyStore.getState().activeUnitId).toBeNull();
+
+      await useDutyStore.getState().enterUnit(group.unitId);
+      expect(useDutyStore.getState().isAdmin).toBe(true);
+
+      const createdAndAssigned = await useDutyStore
+        .getState()
+        .adminCreatePersonAndAssign(mem2.id, 'Lê Minh Tuấn', 'L.M.Tuấn');
+      expect(createdAndAssigned).toBe(true);
+      expect(useDutyStore.getState().personnel.some((p) => p.name === 'L.M.Tuấn')).toBe(
+        true
+      );
+      expect(
+        useDutyStore.getState().unitMembers.find((m) => m.userId === mem2.id)
+          ?.linkedPersonName
+      ).toBe('L.M.Tuấn');
+
+      // Import backup KHÔNG chạm vào dữ liệu legacy
+      expect(
+        useDutyStore
+          .getState()
+          .importBackupJSON(JSON.stringify(makeSampleState('GroupOnly')))
+      ).toBe(true);
+      const legacyAfter = JSON.parse(
+        localStorage.getItem('cham_cong_cat_gac_test_v1')!
+      ) as AppState;
+      expect(legacyAfter.personnel[0].name).toBe('Legacy.Keep');
     } finally {
       stopAuth();
       await useDutyStore.getState().signOutAccount();

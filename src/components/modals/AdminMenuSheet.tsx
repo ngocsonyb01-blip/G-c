@@ -70,14 +70,14 @@ export const AdminMenuSheet: React.FC = () => {
             </div>
             <div className="min-w-0">
               <div className="text-sm font-bold text-emerald-950 truncate">
-                Đơn vị &amp; Liên kết tài khoản
+                Nhóm gác, Mời thành viên &amp; Tài khoản
               </div>
               <div className="text-[11px] text-emerald-700 truncate">
                 {(() => {
                   const active = units.find((u) => u.unitId === activeUnitId);
                   return active
-                    ? `${active.unitName} • Mã mời: ${active.inviteCode}`
-                    : 'Chuyển đơn vị, liên kết Google/Facebook';
+                    ? `${active.unitName} • Mời qua Gmail / Mã định danh`
+                    : 'Mời thành viên, gắn quân số, liên kết Google/Facebook';
                 })()}
               </div>
             </div>

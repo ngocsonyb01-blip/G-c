@@ -37,6 +37,7 @@ import {
   SortByOption,
   ToastMessage,
   ToastType,
+  UnitInvitation,
   UnitMemberRecord,
   UnitMembership,
   UnitRole,
@@ -55,7 +56,8 @@ export type ActiveModalType =
   | 'monthParticipants'
   | 'notifications'
   | 'changeDates'
-  | 'accountUnits';
+  | 'accountUnits'
+  | 'memberIdentity';
 
 export interface EditCellTarget {
   monthId: string;
@@ -101,6 +103,8 @@ interface DutyStoreState extends AppState {
   authLoading: boolean;
   units: UnitMembership[];
   unitMembers: UnitMemberRecord[];
+  pendingInvitations: UnitInvitation[];
+  unitPendingInvitations: UnitInvitation[];
   activeUnitId: string | null;
   quickEditMode: boolean;
   lookupPerson: string;
@@ -138,16 +142,31 @@ interface DutyStoreState extends AppState {
   setOrUpdateEmailPassword: (email: string, newPassword: string) => Promise<boolean>;
   updateAccountProfileName: (fullName: string) => Promise<boolean>;
   signOutAccount: () => Promise<void>;
+  refreshGroupHub: () => Promise<void>;
   createUnit: (unitName: string, useSampleData: boolean) => Promise<boolean>;
-  joinUnit: (inviteCode: string) => Promise<boolean>;
+  enterUnit: (unitId: string) => Promise<void>;
+  exitActiveUnit: () => void;
   switchUnit: (unitId: string) => Promise<void>;
+  inviteMemberByQuery: (query: string) => Promise<boolean>;
+  cancelUnitInvitation: (invitationId: string) => Promise<boolean>;
+  acceptInvitation: (invitationId: string) => Promise<boolean>;
+  declineInvitation: (invitationId: string) => Promise<boolean>;
   linkPersonInActiveUnit: (personName: string) => Promise<void>;
+  selectGuestModeInActiveUnit: () => Promise<void>;
+  adminAssignMemberPerson: (targetUserId: string, personName: string) => Promise<boolean>;
+  adminCreatePersonAndAssign: (
+    targetUserId: string,
+    fullName: string,
+    shortName: string
+  ) => Promise<boolean>;
+  toggleHideUnit: (unitId: string, hidden: boolean) => Promise<boolean>;
+  deleteUnitById: (unitId: string) => Promise<boolean>;
   loadActiveUnitMembers: () => Promise<void>;
+  loadActiveUnitPendingInvitations: () => Promise<void>;
   renameActiveUnit: (newName: string) => Promise<boolean>;
   regenerateActiveUnitInviteCode: () => Promise<boolean>;
   updateUnitMemberRole: (targetUserId: string, role: UnitRole) => Promise<boolean>;
   removeUnitMember: (targetUserId: string) => Promise<boolean>;
-  leaveActiveUnit: () => Promise<boolean>;
   deleteActiveUnit: () => Promise<boolean>;
 
   // Navigation & UI
@@ -344,25 +363,7 @@ function getDefaultActiveSheetId(sheets: MonthSheet[]): string {
   return upcoming?.id || sheets[sheets.length - 1]?.id || 'T12_2026';
 }
 
-const ACTIVE_UNIT_KEY_PREFIX = 'gac_active_unit_v1_';
 let unitRealtimeUnsubscribe: (() => void) | null = null;
-
-function saveLastActiveUnitId(userId: string, unitId: string | null): void {
-  try {
-    if (!unitId) localStorage.removeItem(`${ACTIVE_UNIT_KEY_PREFIX}${userId}`);
-    else localStorage.setItem(`${ACTIVE_UNIT_KEY_PREFIX}${userId}`, unitId);
-  } catch {
-    // Ignore
-  }
-}
-
-function loadLastActiveUnitId(userId: string): string | null {
-  try {
-    return localStorage.getItem(`${ACTIVE_UNIT_KEY_PREFIX}${userId}`);
-  } catch {
-    return null;
-  }
-}
 
 function getNotificationKey(
   s: Pick<DutyStoreState, 'authUser' | 'activeUnitId' | 'currentUser'>
@@ -422,10 +423,10 @@ function applyActiveUnitSubscription(
 
   const notifUserKey = `${authUser.id}_${unit.unitId}`;
   const isUnitAdmin = unit.role === 'admin';
-  const displayShortName =
-    unit.linkedPersonName || formatShortNameFromFull(authUser.fullName) || authUser.fullName;
+  const displayShortName = unit.isGuest
+    ? 'Khách'
+    : unit.linkedPersonName || formatShortNameFromFull(authUser.fullName) || authUser.fullName;
 
-  saveLastActiveUnitId(authUser.id, unit.unitId);
   saveUserSeenSnapshot(notifUserKey, unitState.sheets, displayShortName);
   void notificationService.init();
 
@@ -441,7 +442,9 @@ function applyActiveUnitSubscription(
     adminPass: unitState.adminPass || DEFAULT_ADMIN_PASS,
     dec19LockedPatched: unitState.dec19LockedPatched,
     activeUnitId: unit.unitId,
+    activeTab: 'menu',
     unitMembers: [],
+    unitPendingInvitations: [],
     isAdmin: isUnitAdmin,
     quickEditMode: false,
     currentUser: {
@@ -468,6 +471,9 @@ function applyActiveUnitSubscription(
   });
 
   void useDutyStore.getState().loadActiveUnitMembers();
+  if (isUnitAdmin) {
+    void useDutyStore.getState().loadActiveUnitPendingInvitations();
+  }
 
   const applyRemoteUnitSnapshot = (remote: AppState) => {
     const st = useDutyStore.getState();
@@ -623,6 +629,8 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
   authLoading: true,
   units: [],
   unitMembers: [],
+  pendingInvitations: [],
+  unitPendingInvitations: [],
   activeUnitId: null,
   quickEditMode: false,
   lookupPerson:
@@ -972,6 +980,8 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
           authLoading: false,
           units: [],
           unitMembers: [],
+          pendingInvitations: [],
+          unitPendingInvitations: [],
           activeUnitId: null,
           isAdmin: s.activeUnitId ? false : s.isAdmin,
           currentUser: s.activeUnitId ? null : s.currentUser,
@@ -979,17 +989,18 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
         return;
       }
 
-      // Nếu đang ở cùng tài khoản và đã nạp đơn vị rồi (ví dụ USER_UPDATED sau liên kết hoặc TOKEN_REFRESHED):
-      // chỉ cập nhật authUser mượt mà, không reload đè UI/toast
+      // Nếu đang ở cùng tài khoản và đã vào nhóm gác (ví dụ TOKEN_REFRESHED / USER_UPDATED sau liên kết):
+      // chỉ cập nhật profile mượt mà, không đẩy user khỏi nhóm đang xem
       const currentState = get();
       if (profile.id === hydratedUserId && currentState.activeUnitId) {
         const activeUnit = currentState.units.find(
           (u) => u.unitId === currentState.activeUnitId
         );
-        const nextShortName =
-          activeUnit?.linkedPersonName ||
-          formatShortNameFromFull(profile.fullName) ||
-          profile.fullName;
+        const nextShortName = activeUnit?.isGuest
+          ? 'Khách'
+          : activeUnit?.linkedPersonName ||
+            formatShortNameFromFull(profile.fullName) ||
+            profile.fullName;
         set({
           authUser: profile,
           authLoading: false,
@@ -1005,44 +1016,37 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       }
 
       set({ authUser: profile, authLoading: true });
-      const userUnits = await unitService.listUserUnits(profile.id);
+      const [userUnits, pending] = await Promise.all([
+        unitService.listUserUnits(profile.id),
+        unitService.listUserPendingInvitations({
+          id: profile.id,
+          email: profile.email,
+          accountCode: profile.accountCode,
+          linkedEmails: Object.values(profile.providerEmails || {}).filter(
+            (x): x is string => Boolean(x)
+          ),
+        }),
+      ]);
       if (seq !== hydrateSeq) return;
 
       hydratedUserId = profile.id;
 
-      if (userUnits.length === 0) {
-        if (unitRealtimeUnsubscribe) {
-          unitRealtimeUnsubscribe();
-          unitRealtimeUnsubscribe = null;
-        }
-        set({
-          authUser: profile,
-          units: [],
-          unitMembers: [],
-          activeUnitId: null,
-          isAdmin: false,
-          currentUser: null,
-          authLoading: false,
-        });
-        return;
+      // Luôn đưa về Trang chủ chọn nhóm gác khi vừa đăng nhập
+      if (unitRealtimeUnsubscribe) {
+        unitRealtimeUnsubscribe();
+        unitRealtimeUnsubscribe = null;
       }
-
-      const savedUnitId = loadLastActiveUnitId(profile.id);
-      const targetUnit =
-        userUnits.find((u) => u.unitId === savedUnitId) || userUnits[0];
-      const loadedState = await unitService.loadUnitState(targetUnit.unitId);
-      if (seq !== hydrateSeq) return;
-
-      const safeUnitState =
-        loadedState || buildInitialUnitState(false, profile.fullName);
-
       set({
         authUser: profile,
         units: userUnits,
+        pendingInvitations: pending,
+        unitMembers: [],
+        unitPendingInvitations: [],
+        activeUnitId: null,
+        isAdmin: false,
+        currentUser: null,
         authLoading: false,
       });
-
-      applyActiveUnitSubscription(targetUnit, profile, safeUnitState);
     };
 
     void authService.getSessionProfile().then((profile) => {
@@ -1190,6 +1194,8 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       authUser: null,
       units: [],
       unitMembers: [],
+      pendingInvitations: [],
+      unitPendingInvitations: [],
       activeUnitId: null,
       isAdmin: false,
       currentUser: null,
@@ -1198,6 +1204,25 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       activeModal: null,
     });
     get().showToast('Đã đăng xuất tài khoản', 'info');
+  },
+
+  refreshGroupHub: async () => {
+    const profile = get().authUser;
+    if (!profile) return;
+    const [userUnits, pending] = await Promise.all([
+      unitService.listUserUnits(profile.id),
+      unitService.listUserPendingInvitations({
+        id: profile.id,
+        email: profile.email,
+        accountCode: profile.accountCode,
+        linkedEmails: Object.values(profile.providerEmails || {}).filter(
+          (x): x is string => Boolean(x)
+        ),
+      }),
+    ]);
+    if (get().authUser?.id === profile.id) {
+      set({ units: userUnits, pendingInvitations: pending });
+    }
   },
 
   createUnit: async (unitName, useSampleData) => {
@@ -1213,46 +1238,22 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
         {
           displayName: s.authUser.fullName,
           email: s.authUser.email,
+          accountCode: s.authUser.accountCode,
           linkedPersonName: defaultLinked,
         }
       );
       const nextUnits = [...s.units, membership];
       set({ units: nextUnits, activeModal: null });
       applyActiveUnitSubscription(membership, s.authUser, initState);
-      s.showToast(`Đã tạo đơn vị "${membership.unitName}" (Mã mời: ${membership.inviteCode})`, 'success');
+      s.showToast(`Đã tạo nhóm gác "${membership.unitName}"`, 'success');
       return true;
     } catch (err) {
-      s.showToast((err as Error).message || 'Không thể tạo đơn vị', 'error');
+      s.showToast((err as Error).message || 'Không thể tạo nhóm gác', 'error');
       return false;
     }
   },
 
-  joinUnit: async (inviteCode) => {
-    const s = get();
-    if (!s.authUser) return false;
-    try {
-      const membership = await unitService.joinUnitByCode(s.authUser.id, inviteCode, {
-        displayName: s.authUser.fullName,
-        email: s.authUser.email,
-      });
-      const loadedState = await unitService.loadUnitState(membership.unitId);
-      const safeState =
-        loadedState || buildInitialUnitState(false, s.authUser.fullName);
-      const nextUnits = [
-        ...s.units.filter((u) => u.unitId !== membership.unitId),
-        membership,
-      ];
-      set({ units: nextUnits, activeModal: null });
-      applyActiveUnitSubscription(membership, s.authUser, safeState);
-      s.showToast(`Đã tham gia đơn vị "${membership.unitName}"`, 'success');
-      return true;
-    } catch (err) {
-      s.showToast((err as Error).message || 'Mã mời không hợp lệ', 'error');
-      return false;
-    }
-  },
-
-  switchUnit: async (unitId) => {
+  enterUnit: async (unitId) => {
     const s = get();
     if (!s.authUser) return;
     const target = s.units.find((u) => u.unitId === unitId);
@@ -1261,17 +1262,132 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     const safeState =
       loadedState || buildInitialUnitState(false, s.authUser.fullName);
     applyActiveUnitSubscription(target, s.authUser, safeState);
-    set({ activeModal: null });
-    s.showToast(`Đã chuyển sang ${target.unitName}`, 'info');
+    if (target.role !== 'admin' && !target.linkedPersonName && !target.isGuest) {
+      set({ activeModal: 'memberIdentity' });
+    } else {
+      set({ activeModal: null });
+    }
+  },
+
+  exitActiveUnit: () => {
+    if (unitRealtimeUnsubscribe) {
+      unitRealtimeUnsubscribe();
+      unitRealtimeUnsubscribe = null;
+    }
+    set({
+      activeUnitId: null,
+      unitMembers: [],
+      unitPendingInvitations: [],
+      isAdmin: false,
+      currentUser: null,
+      quickEditMode: false,
+      notifications: [],
+      activeModal: null,
+    });
+    void get().refreshGroupHub();
+  },
+
+  switchUnit: async (unitId) => {
+    await get().enterUnit(unitId);
+    const target = get().units.find((u) => u.unitId === unitId);
+    if (target) {
+      get().showToast(`Đã mở nhóm "${target.unitName}"`, 'info');
+    }
+  },
+
+  inviteMemberByQuery: async (query) => {
+    const s = get();
+    if (!s.authUser || !s.activeUnitId || !s.isAdmin) return false;
+    try {
+      const inv = await unitService.inviteMember(
+        s.activeUnitId,
+        { userId: s.authUser.id, fullName: s.authUser.fullName },
+        query
+      );
+      set({
+        unitPendingInvitations: [inv, ...s.unitPendingInvitations],
+      });
+      s.showToast(
+        `Đã gửi lời mời tới ${inv.targetAccountCode || inv.targetEmail}`,
+        'success'
+      );
+      return true;
+    } catch (err) {
+      s.showToast((err as Error).message || 'Không thể gửi lời mời', 'error');
+      return false;
+    }
+  },
+
+  cancelUnitInvitation: async (invitationId) => {
+    const s = get();
+    if (!s.isAdmin) return false;
+    const ok = await unitService.cancelInvitation(invitationId);
+    if (ok) {
+      set({
+        unitPendingInvitations: s.unitPendingInvitations.filter(
+          (i) => i.id !== invitationId
+        ),
+      });
+      s.showToast('Đã hủy lời mời', 'info');
+    }
+    return ok;
+  },
+
+  acceptInvitation: async (invitationId) => {
+    const s = get();
+    if (!s.authUser) return false;
+    try {
+      const membership = await unitService.respondToInvitation(
+        invitationId,
+        true,
+        s.authUser
+      );
+      if (!membership) return false;
+      const nextUnits = [
+        ...s.units.filter((u) => u.unitId !== membership.unitId),
+        membership,
+      ];
+      set({
+        units: nextUnits,
+        pendingInvitations: s.pendingInvitations.filter(
+          (i) => i.id !== invitationId
+        ),
+      });
+      s.showToast(`Đã tham gia nhóm "${membership.unitName}"`, 'success');
+      await get().enterUnit(membership.unitId);
+      return true;
+    } catch (err) {
+      s.showToast((err as Error).message || 'Không thể tham gia nhóm', 'error');
+      return false;
+    }
+  },
+
+  declineInvitation: async (invitationId) => {
+    const s = get();
+    if (!s.authUser) return false;
+    try {
+      await unitService.respondToInvitation(invitationId, false, s.authUser);
+      set({
+        pendingInvitations: s.pendingInvitations.filter(
+          (i) => i.id !== invitationId
+        ),
+      });
+      s.showToast('Đã từ chối lời mời', 'info');
+      return true;
+    } catch (err) {
+      s.showToast((err as Error).message || 'Không thể xử lý lời mời', 'error');
+      return false;
+    }
   },
 
   linkPersonInActiveUnit: async (personName) => {
     const s = get();
     if (!s.authUser || !s.activeUnitId) return;
-    const ok = await unitService.updateMemberLinkedPerson(
+    const ok = await unitService.setMyUnitIdentity(
       s.activeUnitId,
       s.authUser.id,
-      personName
+      personName || null,
+      false
     );
     if (!ok) {
       s.showToast('Không thể cập nhật tên gắn kết', 'error');
@@ -1279,7 +1395,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     }
     const nextUnits = s.units.map((u) =>
       u.unitId === s.activeUnitId
-        ? { ...u, linkedPersonName: personName || undefined }
+        ? { ...u, linkedPersonName: personName || undefined, isGuest: false }
         : u
     );
     const activeUnit = nextUnits.find((u) => u.unitId === s.activeUnitId);
@@ -1287,12 +1403,13 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       personName || formatShortNameFromFull(s.authUser.fullName) || s.authUser.fullName;
     const nextMembers = s.unitMembers.map((m) =>
       m.userId === s.authUser?.id
-        ? { ...m, linkedPersonName: personName || undefined }
+        ? { ...m, linkedPersonName: personName || undefined, isGuest: false }
         : m
     );
     set({
       units: nextUnits,
       unitMembers: nextMembers,
+      activeModal: s.activeModal === 'memberIdentity' ? null : s.activeModal,
       currentUser: s.currentUser
         ? { ...s.currentUser, name: nextName }
         : {
@@ -1305,10 +1422,137 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     });
     s.showToast(
       personName
-        ? `Đã gắn tài khoản với "${personName}"`
+        ? `Đã chọn tên quân số "${personName}"`
         : 'Đã bỏ gắn tên quân số',
       'success'
     );
+  },
+
+  selectGuestModeInActiveUnit: async () => {
+    const s = get();
+    if (!s.authUser || !s.activeUnitId) return;
+    const ok = await unitService.setMyUnitIdentity(
+      s.activeUnitId,
+      s.authUser.id,
+      null,
+      true
+    );
+    if (!ok) {
+      s.showToast('Không thể chuyển sang chế độ Khách', 'error');
+      return;
+    }
+    const nextUnits = s.units.map((u) =>
+      u.unitId === s.activeUnitId
+        ? { ...u, linkedPersonName: undefined, isGuest: true }
+        : u
+    );
+    const nextMembers = s.unitMembers.map((m) =>
+      m.userId === s.authUser?.id
+        ? { ...m, linkedPersonName: undefined, isGuest: true }
+        : m
+    );
+    set({
+      units: nextUnits,
+      unitMembers: nextMembers,
+      activeModal: s.activeModal === 'memberIdentity' ? null : s.activeModal,
+      currentUser: s.currentUser
+        ? { ...s.currentUser, name: 'Khách' }
+        : s.currentUser,
+    });
+    s.showToast(
+      'Đã vào Chế độ Khách (chờ Quản trị viên thêm hoặc gắn tên của bạn)',
+      'info'
+    );
+  },
+
+  adminAssignMemberPerson: async (targetUserId, personName) => {
+    const s = get();
+    if (!s.authUser || !s.activeUnitId || !s.isAdmin) return false;
+    const clean = personName.trim() || null;
+    const ok = await unitService.adminAssignMemberPerson(
+      s.activeUnitId,
+      targetUserId,
+      clean,
+      false
+    );
+    if (!ok) {
+      s.showToast('Không thể gắn tên quân số cho thành viên', 'error');
+      return false;
+    }
+    const isSelf = targetUserId === s.authUser.id;
+    const nextMembers = s.unitMembers.map((m) =>
+      m.userId === targetUserId
+        ? { ...m, linkedPersonName: clean || undefined, isGuest: false }
+        : m
+    );
+    const nextUnits = isSelf
+      ? s.units.map((u) =>
+          u.unitId === s.activeUnitId
+            ? { ...u, linkedPersonName: clean || undefined, isGuest: false }
+            : u
+        )
+      : s.units;
+    const nextName =
+      clean || formatShortNameFromFull(s.authUser.fullName) || s.authUser.fullName;
+    set({
+      unitMembers: nextMembers,
+      units: nextUnits,
+      currentUser:
+        isSelf && s.currentUser
+          ? { ...s.currentUser, name: nextName }
+          : s.currentUser,
+      lookupPerson: isSelf && clean ? clean : s.lookupPerson,
+    });
+    s.showToast(
+      clean ? `Đã gắn thành viên với "${clean}"` : 'Đã bỏ gắn tên thành viên',
+      'success'
+    );
+    return true;
+  },
+
+  adminCreatePersonAndAssign: async (targetUserId, fullName, shortName) => {
+    const s = get();
+    if (!s.activeUnitId || !s.isAdmin) return false;
+    const cleanFull = fullName.trim();
+    const cleanShort =
+      shortName.trim() || formatShortNameFromFull(cleanFull);
+    if (!cleanShort) {
+      s.showToast('Vui lòng nhập tên quân số!', 'warning');
+      return false;
+    }
+
+    const exists = s.personnel.some(
+      (p) => p.name.toLowerCase() === cleanShort.toLowerCase()
+    );
+    if (!exists) {
+      const added = s.addNewPerson(cleanShort, cleanFull || cleanShort);
+      if (!added) return false;
+    }
+    const assigned = await get().adminAssignMemberPerson(targetUserId, cleanShort);
+    return assigned;
+  },
+
+  toggleHideUnit: async (unitId, hidden) => {
+    const s = get();
+    if (!s.authUser) return false;
+    const ok = await unitService.setUnitHidden(unitId, s.authUser.id, hidden);
+    if (!ok) {
+      s.showToast('Không thể cập nhật trạng thái ẩn nhóm', 'error');
+      return false;
+    }
+    set({
+      units: s.units.map((u) =>
+        u.unitId === unitId ? { ...u, isHidden: hidden } : u
+      ),
+    });
+    if (hidden && s.activeUnitId === unitId) {
+      get().exitActiveUnit();
+    }
+    get().showToast(
+      hidden ? 'Đã ẩn nhóm gác khỏi trang chủ' : 'Đã hiện lại nhóm gác',
+      'info'
+    );
+    return true;
   },
 
   loadActiveUnitMembers: async () => {
@@ -1317,6 +1561,15 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     const members = await unitService.listUnitMembers(s.activeUnitId);
     if (get().activeUnitId === s.activeUnitId) {
       set({ unitMembers: members });
+    }
+  },
+
+  loadActiveUnitPendingInvitations: async () => {
+    const s = get();
+    if (!s.activeUnitId || !s.isAdmin) return;
+    const list = await unitService.listUnitPendingInvitations(s.activeUnitId);
+    if (get().activeUnitId === s.activeUnitId) {
+      set({ unitPendingInvitations: list });
     }
   },
 
@@ -1330,10 +1583,10 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
           u.unitId === s.activeUnitId ? { ...u, unitName: updated } : u
         ),
       });
-      s.showToast(`Đã đổi tên đơn vị thành "${updated}"`, 'success');
+      s.showToast(`Đã đổi tên nhóm thành "${updated}"`, 'success');
       return true;
     } catch (err) {
-      s.showToast((err as Error).message || 'Không thể đổi tên đơn vị', 'error');
+      s.showToast((err as Error).message || 'Không thể đổi tên nhóm', 'error');
       return false;
     }
   },
@@ -1348,10 +1601,10 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
           u.unitId === s.activeUnitId ? { ...u, inviteCode: newCode } : u
         ),
       });
-      s.showToast(`Đã tạo mã mời mới: ${newCode}`, 'success');
+      s.showToast(`Đã tạo mã nhóm mới: ${newCode}`, 'success');
       return true;
     } catch (err) {
-      s.showToast((err as Error).message || 'Không thể tạo mã mời mới', 'error');
+      s.showToast((err as Error).message || 'Không thể tạo mã nhóm mới', 'error');
       return false;
     }
   },
@@ -1376,7 +1629,9 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
         quickEditMode: isSelf && role !== 'admin' ? false : s.quickEditMode,
       });
       s.showToast(
-        role === 'admin' ? 'Đã cấp quyền Admin cho thành viên' : 'Đã chuyển về Thành viên',
+        role === 'admin'
+          ? 'Đã cấp quyền Quản trị viên cho thành viên'
+          : 'Đã chuyển về Thành viên',
         'success'
       );
       return true;
@@ -1388,13 +1643,17 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
 
   removeUnitMember: async (targetUserId) => {
     const s = get();
-    if (!s.activeUnitId || !s.isAdmin) return false;
+    if (!s.activeUnitId || !s.isAdmin || !s.authUser) return false;
     try {
-      await unitService.removeOrLeaveUnit(s.activeUnitId, targetUserId);
+      await unitService.removeOrLeaveUnit(
+        s.activeUnitId,
+        targetUserId,
+        s.authUser.id
+      );
       set({
         unitMembers: s.unitMembers.filter((m) => m.userId !== targetUserId),
       });
-      s.showToast('Đã mời thành viên ra khỏi đơn vị', 'info');
+      s.showToast('Đã xóa thành viên khỏi nhóm gác', 'info');
       return true;
     } catch (err) {
       s.showToast((err as Error).message || 'Không thể xóa thành viên', 'error');
@@ -1402,80 +1661,43 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     }
   },
 
-  leaveActiveUnit: async () => {
+  deleteUnitById: async (unitId) => {
     const s = get();
-    if (!s.authUser || !s.activeUnitId) return false;
-    const leavingUnitId = s.activeUnitId;
+    if (!s.authUser) return false;
     try {
-      await unitService.removeOrLeaveUnit(leavingUnitId, s.authUser.id);
-      if (unitRealtimeUnsubscribe) {
+      await unitService.deleteUnit(unitId, s.authUser.id);
+      const wasActive = s.activeUnitId === unitId;
+      if (wasActive && unitRealtimeUnsubscribe) {
         unitRealtimeUnsubscribe();
         unitRealtimeUnsubscribe = null;
       }
-      const remaining = s.units.filter((u) => u.unitId !== leavingUnitId);
-      set({ units: remaining, unitMembers: [], activeModal: null });
-      if (remaining.length > 0) {
-        const nextUnit = remaining[0];
-        const loaded = await unitService.loadUnitState(nextUnit.unitId);
-        applyActiveUnitSubscription(
-          nextUnit,
-          s.authUser,
-          loaded || buildInitialUnitState(false, s.authUser.fullName)
-        );
-      } else {
-        saveLastActiveUnitId(s.authUser.id, null);
-        set({
-          activeUnitId: null,
-          isAdmin: false,
-          currentUser: null,
-          quickEditMode: false,
-          notifications: [],
-        });
-      }
-      s.showToast('Bạn đã rời khỏi đơn vị', 'info');
+      set({
+        units: s.units.filter((u) => u.unitId !== unitId),
+        ...(wasActive
+          ? {
+              activeUnitId: null,
+              unitMembers: [],
+              unitPendingInvitations: [],
+              isAdmin: false,
+              currentUser: null,
+              quickEditMode: false,
+              notifications: [],
+              activeModal: null,
+            }
+          : {}),
+      });
+      s.showToast('Đã xóa hoàn toàn nhóm gác', 'info');
       return true;
     } catch (err) {
-      s.showToast((err as Error).message || 'Không thể rời đơn vị', 'error');
+      s.showToast((err as Error).message || 'Không thể xóa nhóm gác', 'error');
       return false;
     }
   },
 
   deleteActiveUnit: async () => {
-    const s = get();
-    if (!s.authUser || !s.activeUnitId) return false;
-    const targetUnitId = s.activeUnitId;
-    try {
-      await unitService.deleteUnit(targetUnitId, s.authUser.id);
-      if (unitRealtimeUnsubscribe) {
-        unitRealtimeUnsubscribe();
-        unitRealtimeUnsubscribe = null;
-      }
-      const remaining = s.units.filter((u) => u.unitId !== targetUnitId);
-      set({ units: remaining, unitMembers: [], activeModal: null });
-      if (remaining.length > 0) {
-        const nextUnit = remaining[0];
-        const loaded = await unitService.loadUnitState(nextUnit.unitId);
-        applyActiveUnitSubscription(
-          nextUnit,
-          s.authUser,
-          loaded || buildInitialUnitState(false, s.authUser.fullName)
-        );
-      } else {
-        saveLastActiveUnitId(s.authUser.id, null);
-        set({
-          activeUnitId: null,
-          isAdmin: false,
-          currentUser: null,
-          quickEditMode: false,
-          notifications: [],
-        });
-      }
-      s.showToast('Đã xóa hoàn toàn đơn vị', 'info');
-      return true;
-    } catch (err) {
-      s.showToast((err as Error).message || 'Không thể xóa đơn vị', 'error');
-      return false;
-    }
+    const unitId = get().activeUnitId;
+    if (!unitId) return false;
+    return get().deleteUnitById(unitId);
   },
 
   logoutAdmin: () => {

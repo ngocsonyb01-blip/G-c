@@ -8,17 +8,18 @@ import { ChangeDatesSheet } from './components/modals/ChangeDatesSheet';
 import { ChangePasswordSheet } from './components/modals/ChangePasswordSheet';
 import { ConfirmDialogModal } from './components/modals/ConfirmDialogModal';
 import { EditCellSheet } from './components/modals/EditCellSheet';
+import { MemberIdentitySheet } from './components/modals/MemberIdentitySheet';
 import { MonthParticipantsSheet } from './components/modals/MonthParticipantsSheet';
 import { MonthPickerSheet } from './components/modals/MonthPickerSheet';
 import { NewSheetModal } from './components/modals/NewSheetModal';
 import { NotificationsSheet } from './components/modals/NotificationsSheet';
 import { PersonnelSheet } from './components/modals/PersonnelSheet';
+import { GroupHubScreen } from './screens/GroupHubScreen';
 import { LookupScreen } from './screens/LookupScreen';
 import { LoginGateScreen } from './screens/LoginGateScreen';
 import { MenuScreen } from './screens/MenuScreen';
 import { ScheduleScreen } from './screens/ScheduleScreen';
 import { StatsScreen } from './screens/StatsScreen';
-import { UnitSetupScreen } from './screens/UnitSetupScreen';
 import { useDutyStore } from './store/useDutyStore';
 
 export function App() {
@@ -26,7 +27,7 @@ export function App() {
   const currentUser = useDutyStore((s) => s.currentUser);
   const authUser = useDutyStore((s) => s.authUser);
   const authLoading = useDutyStore((s) => s.authLoading);
-  const units = useDutyStore((s) => s.units);
+  const activeUnitId = useDutyStore((s) => s.activeUnitId);
   const activeModal = useDutyStore((s) => s.activeModal);
   const confirmDialog = useDutyStore((s) => s.confirmDialog);
   const initCloudSync = useDutyStore((s) => s.initCloudSync);
@@ -133,10 +134,10 @@ export function App() {
     return <LoginGateScreen />;
   }
 
-  if (authUser && units.length === 0) {
+  if (authUser && !activeUnitId) {
     return (
       <>
-        <UnitSetupScreen />
+        <GroupHubScreen />
         <AccountAndUnitsSheet />
         <ConfirmDialogModal />
       </>
@@ -155,6 +156,7 @@ export function App() {
       <AdminLoginSheet />
       <AdminMenuSheet />
       <AccountAndUnitsSheet />
+      <MemberIdentitySheet />
       <ChangePasswordSheet />
       <EditCellSheet />
       <NewSheetModal />

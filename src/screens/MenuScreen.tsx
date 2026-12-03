@@ -120,13 +120,23 @@ export const MenuScreen: React.FC = () => {
               )}
             </div>
 
-            {authUser && activeUnit && !activeUnit.linkedPersonName && (
+            {authUser && activeUnit && activeUnit.isGuest && (
               <button
                 type="button"
-                onClick={() => openModal('accountUnits')}
+                onClick={() => openModal('memberIdentity')}
                 className="mt-2 w-full py-1.5 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-bold text-center transition-colors"
               >
-                Chưa gắn tên quân số trong đơn vị • Bấm để chọn tên của bạn
+                Chế độ Khách • Chờ Quản trị viên thêm tên (hoặc bấm chọn lại)
+              </button>
+            )}
+
+            {authUser && activeUnit && !activeUnit.linkedPersonName && !activeUnit.isGuest && (
+              <button
+                type="button"
+                onClick={() => openModal('memberIdentity')}
+                className="mt-2 w-full py-1.5 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-bold text-center transition-colors"
+              >
+                Chưa gắn tên quân số trong nhóm • Bấm để chọn tên hoặc Khách
               </button>
             )}
           </div>

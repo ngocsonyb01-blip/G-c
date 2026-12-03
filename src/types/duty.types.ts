@@ -133,6 +133,7 @@ export type AuthProviderId = 'email' | 'google' | 'facebook';
 
 export interface AuthUserProfile {
   id: string;
+  accountCode: string;
   email: string;
   fullName: string;
   linkedProviders: AuthProviderId[];
@@ -149,14 +150,31 @@ export interface UnitMembership {
   role: UnitRole;
   linkedPersonName?: string;
   isOwner?: boolean;
+  isGuest?: boolean;
+  isHidden?: boolean;
 }
 
 export interface UnitMemberRecord {
   userId: string;
+  accountCode?: string;
   email: string;
   displayName: string;
   role: UnitRole;
   linkedPersonName?: string;
   isOwner?: boolean;
+  isGuest?: boolean;
   joinedAt?: string;
+}
+
+export interface UnitInvitation {
+  id: string;
+  unitId: string;
+  unitName: string;
+  invitedByUserId: string;
+  invitedByName: string;
+  targetUserId?: string;
+  targetEmail?: string;
+  targetAccountCode?: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: string;
 }

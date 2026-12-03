@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, ChevronDown, LogIn, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronDown, LogIn, ShieldCheck } from 'lucide-react';
 import { useDutyStore } from '../../store/useDutyStore';
 
 export const TopAppBar: React.FC = () => {
@@ -15,6 +15,7 @@ export const TopAppBar: React.FC = () => {
 
   const activeUnit = units.find((u) => u.unitId === activeUnitId) || null;
   const syncStatus = useDutyStore((s) => s.syncStatus);
+  const exitActiveUnit = useDutyStore((s) => s.exitActiveUnit);
   const logoutAdmin = useDutyStore((s) => s.logoutAdmin);
   const openModal = useDutyStore((s) => s.openModal);
   const openConfirm = useDutyStore((s) => s.openConfirm);
@@ -43,7 +44,22 @@ export const TopAppBar: React.FC = () => {
       }`}
     >
       <div className="px-4 py-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          {authUser && activeUnitId && (
+            <button
+              type="button"
+              onClick={exitActiveUnit}
+              title="Quay về trang chọn nhóm gác"
+              className={`shrink-0 inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-extrabold transition-colors ${
+                isMenu
+                  ? 'bg-white/20 hover:bg-white/30 text-white border border-white/25'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+              }`}
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Nhóm</span>
+            </button>
+          )}
           <img
             src="./app-icon.jpg"
             alt="Gác"
@@ -145,7 +161,7 @@ export const TopAppBar: React.FC = () => {
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-100" />
-              <span>{authUser ? 'Admin' : 'Admin (0)'}</span>
+              <span>{authUser ? 'Quản trị' : 'Admin (0)'}</span>
             </button>
           ) : currentUser ? (
             <button
@@ -163,7 +179,7 @@ export const TopAppBar: React.FC = () => {
                   onConfirm: () => logoutAdmin(),
                 });
               }}
-              title={authUser ? 'Tài khoản & Đơn vị' : 'Bấm để đăng xuất'}
+              title={authUser ? 'Nhóm gác & Tài khoản' : 'Bấm để đăng xuất'}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 isMenu
                   ? 'bg-white/20 hover:bg-white/30 text-white border border-white/25'
@@ -171,7 +187,7 @@ export const TopAppBar: React.FC = () => {
               }`}
             >
               <span>
-                {currentUser.name}
+                {activeUnit?.isGuest ? 'Khách' : currentUser.name}
                 {authUser ? '' : ` (#${currentUser.code})`}
               </span>
             </button>

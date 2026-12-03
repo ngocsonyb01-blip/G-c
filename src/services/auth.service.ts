@@ -11,6 +11,7 @@ const TEST_SESSION_KEY = 'gac_test_auth_session_v1';
 
 export interface SandboxAccountSummary {
   id: string;
+  accountCode: string;
   email: string;
   fullName: string;
   linkedProviders: AuthProviderId[];
@@ -23,6 +24,20 @@ interface StoredTestAccount extends SandboxAccountSummary {
 
 type AuthListener = (profile: AuthUserProfile | null) => void;
 const testAuthListeners = new Set<AuthListener>();
+
+export function generateAccountCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 6; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `TK-${suffix}`;
+}
+
+function deriveFallbackCode(userId: string): string {
+  const clean = userId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6);
+  return `TK-${(clean + '000000').slice(0, 6)}`;
+}
 
 function getStorage(): Storage | null {
   try {
@@ -39,7 +54,21 @@ function loadTestAccounts(): StoredTestAccount[] {
     const raw = ls.getItem(TEST_ACCOUNTS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as StoredTestAccount[];
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    let backfilled = false;
+    const usedCodes = new Set(parsed.map((a) => a.accountCode).filter(Boolean));
+    const normalized = parsed.map((a) => {
+      if (a.accountCode) return a;
+      let nextCode = generateAccountCode();
+      while (usedCodes.has(nextCode)) nextCode = generateAccountCode();
+      usedCodes.add(nextCode);
+      backfilled = true;
+      return { ...a, accountCode: nextCode };
+    });
+    if (backfilled) {
+      saveTestAccounts(normalized);
+    }
+    return normalized;
   } catch {
     return [];
   }
@@ -89,6 +118,7 @@ function toProfileFromTest(acc: StoredTestAccount): AuthUserProfile {
   }
   return {
     id: acc.id,
+    accountCode: acc.accountCode,
     email: acc.email,
     fullName: acc.fullName,
     linkedProviders: [...acc.linkedProviders],
@@ -106,8 +136,7 @@ function notifyTestListeners(profile: AuthUserProfile | null): void {
   });
 }
 
-function mapSupabaseUser(user: User | null): AuthUserProfile | null {
-  if (!user) return null;
+function mapSupabaseUserBase(user: User): AuthUserProfile {
   const providers = new Set<AuthProviderId>();
   const providerEmails: Partial<Record<AuthProviderId, string>> = {};
 
@@ -141,12 +170,34 @@ function mapSupabaseUser(user: User | null): AuthUserProfile | null {
 
   return {
     id: user.id,
+    accountCode: deriveFallbackCode(user.id),
     email: user.email || '',
     fullName,
     linkedProviders: list,
     providerEmails,
     avatarUrl: meta.avatar_url || meta.picture,
   };
+}
+
+async function resolveSupabaseProfile(user: User | null): Promise<AuthUserProfile | null> {
+  if (!user) return null;
+  const base = mapSupabaseUserBase(user);
+  try {
+    const { data, error } = await supabase.rpc('ensure_user_profile', {
+      p_account_code: generateAccountCode(),
+      p_full_name: base.fullName,
+      p_email: base.email || null,
+    });
+    if (!error && data && typeof data === 'object' && 'accountCode' in data) {
+      return {
+        ...base,
+        accountCode: String((data as { accountCode: string }).accountCode),
+      };
+    }
+  } catch {
+    // Fallback to deterministic code when offline or RPC not deployed yet
+  }
+  return base;
 }
 
 function getOAuthRedirectUrl(): string {
@@ -206,11 +257,36 @@ export const authService = {
     if (!IS_TEST_MODE) return [];
     return loadTestAccounts().map((a) => ({
       id: a.id,
+      accountCode: a.accountCode,
       email: a.email,
       fullName: a.fullName,
       linkedProviders: [...a.linkedProviders],
       oauthEmails: a.oauthEmails ? { ...a.oauthEmails } : undefined,
     }));
+  },
+
+  findSandboxAccountByQuery(query: string): SandboxAccountSummary | null {
+    if (!IS_TEST_MODE) return null;
+    const clean = query.trim();
+    if (!clean) return null;
+    const upper = clean.toUpperCase();
+    const lower = clean.toLowerCase();
+    const acc = loadTestAccounts().find(
+      (a) =>
+        a.accountCode.toUpperCase() === upper ||
+        a.email.toLowerCase() === lower ||
+        a.oauthEmails?.google?.toLowerCase() === lower ||
+        a.oauthEmails?.facebook?.toLowerCase() === lower
+    );
+    if (!acc) return null;
+    return {
+      id: acc.id,
+      accountCode: acc.accountCode,
+      email: acc.email,
+      fullName: acc.fullName,
+      linkedProviders: [...acc.linkedProviders],
+      oauthEmails: acc.oauthEmails ? { ...acc.oauthEmails } : undefined,
+    };
   },
 
   consumeOAuthCallbackError(): string | null {
@@ -230,7 +306,6 @@ export const authService = {
 
       if (!err) return null;
 
-      // Dọn các tham số lỗi OAuth trên thanh địa chỉ để không báo lặp lại khi F5
       const cleanUrl = `${window.location.origin}${window.location.pathname}`;
       window.history.replaceState({}, '', cleanUrl);
       return translateAuthError(decodeURIComponent(err));
@@ -249,7 +324,7 @@ export const authService = {
 
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) return null;
-    return mapSupabaseUser(data.user);
+    return resolveSupabaseProfile(data.user);
   },
 
   onAuthStateChange(cb: AuthListener): () => void {
@@ -261,7 +336,7 @@ export const authService = {
     }
 
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      cb(mapSupabaseUser(session?.user ?? null));
+      void resolveSupabaseProfile(session?.user ?? null).then(cb);
     });
     return () => {
       data.subscription.unsubscribe();
@@ -287,8 +362,13 @@ export const authService = {
       if (accounts.some((a) => a.email === cleanEmail)) {
         return { ok: false, error: 'Email này đã được đăng ký trước đó!' };
       }
+      const usedCodes = new Set(accounts.map((a) => a.accountCode));
+      let accountCode = generateAccountCode();
+      while (usedCodes.has(accountCode)) accountCode = generateAccountCode();
+
       const created: StoredTestAccount = {
         id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        accountCode,
         email: cleanEmail,
         password,
         fullName: cleanName,
@@ -316,7 +396,8 @@ export const authService = {
     if (!data.session && data.user) {
       return { ok: true, profile: null, needsEmailConfirm: true };
     }
-    return { ok: true, profile: mapSupabaseUser(data.user) };
+    const profile = await resolveSupabaseProfile(data.user);
+    return { ok: true, profile };
   },
 
   async signInWithEmail(email: string, password: string): Promise<AuthActionResult> {
@@ -343,7 +424,8 @@ export const authService = {
     if (error) {
       return { ok: false, error: translateAuthError(error.message) };
     }
-    return { ok: true, profile: mapSupabaseUser(data.user) };
+    const profile = await resolveSupabaseProfile(data.user);
+    return { ok: true, profile };
   },
 
   async signInWithOAuth(
@@ -355,7 +437,6 @@ export const authService = {
       const accounts = loadTestAccounts();
       const normalizedHint = hintEmail?.trim().toLowerCase();
 
-      // 1. Tìm tài khoản đã liên kết provider này (khớp oauthEmail hoặc email chính)
       let matched = accounts.find(
         (a) =>
           a.linkedProviders.includes(provider) &&
@@ -364,7 +445,6 @@ export const authService = {
             a.oauthEmails?.[provider] === normalizedHint)
       );
 
-      // 2. Nếu chưa liên kết provider nhưng trùng email chính -> tự động gộp vào tài khoản đó
       if (!matched && normalizedHint) {
         matched = accounts.find((a) => a.email === normalizedHint);
         if (matched && !matched.linkedProviders.includes(provider)) {
@@ -377,8 +457,11 @@ export const authService = {
         }
       }
 
-      // 3. Nếu chưa có -> tạo tài khoản mới cho provider này
       if (!matched) {
+        const usedCodes = new Set(accounts.map((a) => a.accountCode));
+        let accountCode = generateAccountCode();
+        while (usedCodes.has(accountCode)) accountCode = generateAccountCode();
+
         const fallbackEmail =
           normalizedHint ||
           (provider === 'google' ? 'google.user@gac.local' : 'facebook.user@gac.local');
@@ -387,6 +470,7 @@ export const authService = {
           (provider === 'google' ? 'Người dùng Google' : 'Người dùng Facebook');
         matched = {
           id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          accountCode,
           email: fallbackEmail,
           password: '',
           fullName: labelName,
@@ -426,10 +510,8 @@ export const authService = {
       const idx = accounts.findIndex((a) => a.id === uid);
       if (idx < 0) return { ok: false, error: 'Không tìm thấy tài khoản!' };
 
-      const targetEmail =
-        hintEmail?.trim().toLowerCase() || accounts[idx].email;
+      const targetEmail = hintEmail?.trim().toLowerCase() || accounts[idx].email;
 
-      // Kiểm tra xung đột: email Google/Facebook này đã gắn với tài khoản khác chưa
       const conflict = accounts.find(
         (a) =>
           a.id !== uid &&
