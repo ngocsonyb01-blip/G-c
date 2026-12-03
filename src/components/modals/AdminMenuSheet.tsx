@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import {
+  Building2,
   CalendarPlus,
   Download,
   KeyRound,
@@ -14,6 +15,9 @@ export const AdminMenuSheet: React.FC = () => {
   const activeModal = useDutyStore((s) => s.activeModal);
   const closeModal = useDutyStore((s) => s.closeModal);
   const openModal = useDutyStore((s) => s.openModal);
+  const authUser = useDutyStore((s) => s.authUser);
+  const units = useDutyStore((s) => s.units);
+  const activeUnitId = useDutyStore((s) => s.activeUnitId);
   const logoutAdmin = useDutyStore((s) => s.logoutAdmin);
   const getBackupJSON = useDutyStore((s) => s.getBackupJSON);
   const importBackupJSON = useDutyStore((s) => s.importBackupJSON);
@@ -55,6 +59,31 @@ export const AdminMenuSheet: React.FC = () => {
       subtitle="Đang mở khóa toàn quyền chỉnh sửa"
     >
       <div className="p-4 space-y-2">
+        {authUser && (
+          <button
+            type="button"
+            onClick={() => openModal('accountUnits')}
+            className="w-full p-3.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 flex items-center gap-3 text-left transition-colors"
+          >
+            <div className="w-9 h-9 rounded-xl bg-[#10B981] text-white flex items-center justify-center shrink-0">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-emerald-950 truncate">
+                Đơn vị &amp; Liên kết tài khoản
+              </div>
+              <div className="text-[11px] text-emerald-700 truncate">
+                {(() => {
+                  const active = units.find((u) => u.unitId === activeUnitId);
+                  return active
+                    ? `${active.unitName} • Mã mời: ${active.inviteCode}`
+                    : 'Chuyển đơn vị, liên kết Google/Facebook';
+                })()}
+              </div>
+            </div>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => openModal('newSheet')}

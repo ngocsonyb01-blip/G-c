@@ -1,5 +1,8 @@
 import { create } from 'zustand';
-import { getPersonnelLoginCodeMap } from '../domain/personnel.utils';
+import { DEFAULT_ADMIN_PASS } from '../data/constants';
+import { PERSONNEL_SEED } from '../data/personnel.seed';
+import { SCHEDULES_2026_SEED } from '../data/schedules2026.seed';
+import { formatShortNameFromFull, getPersonnelLoginCodeMap } from '../domain/personnel.utils';
 import {
   buildBlankDays,
   buildFairDays,
@@ -9,7 +12,9 @@ import {
 } from '../domain/scheduler.engine';
 import { formatShortVNDate } from '../domain/date.utils';
 import { mkShiftCell } from '../domain/shift.utils';
+import { authService } from '../services/auth.service';
 import { storageService } from '../services/storage.service';
+import { unitService } from '../services/unit.service';
 import {
   AppNotificationItem,
   diffUserSchedule,
@@ -22,6 +27,7 @@ import {
 } from '../services/notification.service';
 import {
   AppState,
+  AuthUserProfile,
   DaySchedule,
   MonthSheet,
   NavTabId,
@@ -31,6 +37,7 @@ import {
   SortByOption,
   ToastMessage,
   ToastType,
+  UnitMembership,
 } from '../types/duty.types';
 
 export type ActiveModalType =
@@ -45,7 +52,8 @@ export type ActiveModalType =
   | 'personnel'
   | 'monthParticipants'
   | 'notifications'
-  | 'changeDates';
+  | 'changeDates'
+  | 'accountUnits';
 
 export interface EditCellTarget {
   monthId: string;
@@ -87,6 +95,10 @@ interface DutyStoreState extends AppState {
   summarySortBy: SortByOption;
   isAdmin: boolean;
   currentUser: CurrentUser | null;
+  authUser: AuthUserProfile | null;
+  authLoading: boolean;
+  units: UnitMembership[];
+  activeUnitId: string | null;
   quickEditMode: boolean;
   lookupPerson: string;
   activeModal: ActiveModalType;
@@ -100,6 +112,26 @@ interface DutyStoreState extends AppState {
 
   // Cloud Sync
   initCloudSync: () => () => void;
+  initAuthAndUnits: () => () => void;
+
+  // Multi-Unit & Personal/OAuth Auth
+  loginWithEmail: (email: string, password: string) => Promise<boolean>;
+  registerWithEmail: (
+    email: string,
+    password: string,
+    fullName: string
+  ) => Promise<boolean>;
+  loginWithOAuth: (
+    provider: 'google' | 'facebook',
+    hintEmail?: string
+  ) => Promise<boolean>;
+  linkOAuthProvider: (provider: 'google' | 'facebook') => Promise<boolean>;
+  unlinkOAuthProvider: (provider: 'google' | 'facebook') => Promise<boolean>;
+  signOutAccount: () => Promise<void>;
+  createUnit: (unitName: string, useSampleData: boolean) => Promise<boolean>;
+  joinUnit: (inviteCode: string) => Promise<boolean>;
+  switchUnit: (unitId: string) => Promise<void>;
+  linkPersonInActiveUnit: (personName: string) => Promise<void>;
 
   // Navigation & UI
   setActiveTab: (tab: NavTabId) => void;
@@ -295,6 +327,144 @@ function getDefaultActiveSheetId(sheets: MonthSheet[]): string {
   return upcoming?.id || sheets[sheets.length - 1]?.id || 'T12_2026';
 }
 
+const ACTIVE_UNIT_KEY_PREFIX = 'gac_active_unit_v1_';
+let unitRealtimeUnsubscribe: (() => void) | null = null;
+
+function saveLastActiveUnitId(userId: string, unitId: string | null): void {
+  try {
+    if (!unitId) localStorage.removeItem(`${ACTIVE_UNIT_KEY_PREFIX}${userId}`);
+    else localStorage.setItem(`${ACTIVE_UNIT_KEY_PREFIX}${userId}`, unitId);
+  } catch {
+    // Ignore
+  }
+}
+
+function loadLastActiveUnitId(userId: string): string | null {
+  try {
+    return localStorage.getItem(`${ACTIVE_UNIT_KEY_PREFIX}${userId}`);
+  } catch {
+    return null;
+  }
+}
+
+function buildInitialUnitState(
+  useSampleData: boolean,
+  ownerFullName: string
+): AppState {
+  if (useSampleData) {
+    return storageService.importBackupJSON(
+      JSON.stringify({
+        personnel: PERSONNEL_SEED,
+        sheets: SCHEDULES_2026_SEED,
+        adminPass: DEFAULT_ADMIN_PASS,
+      })
+    );
+  }
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  const startIso = `${y}-${String(m).padStart(2, '0')}-01`;
+  const shortOwner = formatShortNameFromFull(ownerFullName) || 'Quản trị';
+  return {
+    personnel: [{ name: shortOwner, fullName: ownerFullName, active: true }],
+    sheets: [
+      {
+        id: `T${String(m).padStart(2, '0')}_${y}`,
+        monthNum: m,
+        year: y,
+        name: `Tháng ${String(m).padStart(2, '0')}/${y}`,
+        shortName: `T${String(m).padStart(2, '0')}`,
+        participants: [shortOwner],
+        days: buildBlankDays(startIso, 5),
+      },
+    ],
+    activeSheetId: `T${String(m).padStart(2, '0')}_${y}`,
+    adminPass: DEFAULT_ADMIN_PASS,
+    dec19LockedPatched: true,
+  };
+}
+
+function applyActiveUnitSubscription(
+  unit: UnitMembership,
+  authUser: AuthUserProfile,
+  unitState: AppState
+): void {
+  if (unitRealtimeUnsubscribe) {
+    unitRealtimeUnsubscribe();
+    unitRealtimeUnsubscribe = null;
+  }
+
+  const notifUserKey = `${authUser.id}_${unit.unitId}`;
+  const isUnitAdmin = unit.role === 'admin';
+  const displayShortName =
+    unit.linkedPersonName || formatShortNameFromFull(authUser.fullName) || authUser.fullName;
+
+  saveLastActiveUnitId(authUser.id, unit.unitId);
+  saveUserSeenSnapshot(notifUserKey, unitState.sheets, displayShortName);
+  void notificationService.init();
+
+  useDutyStore.setState({
+    personnel: unitState.personnel,
+    sheets: unitState.sheets,
+    activeSheetId: getDefaultActiveSheetId(unitState.sheets),
+    adminPass: unitState.adminPass || DEFAULT_ADMIN_PASS,
+    dec19LockedPatched: unitState.dec19LockedPatched,
+    activeUnitId: unit.unitId,
+    isAdmin: isUnitAdmin,
+    quickEditMode: false,
+    currentUser: {
+      code: isUnitAdmin ? '0' : 'M',
+      name: displayShortName,
+      fullName: authUser.fullName,
+      isAdmin: isUnitAdmin,
+    },
+    lookupPerson:
+      unit.linkedPersonName ||
+      unitState.personnel[0]?.name ||
+      displayShortName,
+    notifications: loadUserNotifications(notifUserKey),
+    syncStatus: 'synced',
+  });
+
+  unitRealtimeUnsubscribe = unitService.subscribeUnitState(unit.unitId, (remote) => {
+    const st = useDutyStore.getState();
+    const curUser = st.currentUser;
+    const isEcho = st.isAdmin && Date.now() - lastLocalPushAt < 4000;
+    if (curUser && !isEcho) {
+      const diff = diffUserSchedule(st.sheets, remote.sheets, curUser.name);
+      const totalChanges = diff.added.length + diff.changed.length + diff.removed.length;
+      if (totalChanges > 0) {
+        void notificationService
+          .notifyScheduleChange(curUser.name, diff)
+          .then((notif) => {
+            if (!notif) return;
+            const newItem: AppNotificationItem = {
+              id: `n_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              title: notif.title,
+              body: notif.body,
+              createdAt: new Date().toISOString(),
+              read: false,
+            };
+            const nextInbox = [newItem, ...useDutyStore.getState().notifications].slice(0, 50);
+            saveUserNotifications(notifUserKey, nextInbox);
+            useDutyStore.setState({ notifications: nextInbox });
+            useDutyStore.getState().showToast(`${notif.title}: ${notif.body}`, 'info');
+          });
+      }
+    }
+    saveUserSeenSnapshot(notifUserKey, remote.sheets, curUser?.name || displayShortName);
+
+    const curActive = st.activeSheetId;
+    const keepCur = remote.sheets.some((m) => m.id === curActive);
+    useDutyStore.setState({
+      personnel: remote.personnel,
+      sheets: remote.sheets,
+      activeSheetId: keepCur ? curActive : getDefaultActiveSheetId(remote.sheets),
+      syncStatus: 'synced',
+    });
+  });
+}
+
 function persist(get: () => DutyStoreState, pushCloud = true) {
   const s = get();
   const snapshot: AppState = {
@@ -304,6 +474,18 @@ function persist(get: () => DutyStoreState, pushCloud = true) {
     adminPass: s.adminPass,
     dec19LockedPatched: s.dec19LockedPatched,
   };
+
+  if (s.activeUnitId) {
+    if (pushCloud && s.isAdmin) {
+      lastLocalPushAt = Date.now();
+      useDutyStore.setState({ syncStatus: 'syncing' });
+      unitService.saveUnitState(s.activeUnitId, snapshot).then((ok) => {
+        useDutyStore.setState({ syncStatus: ok ? 'synced' : 'offline' });
+      });
+    }
+    return;
+  }
+
   storageService.saveState(snapshot);
 
   if (pushCloud && s.isAdmin) {
@@ -329,6 +511,10 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
   summarySortBy: 'rate_desc',
   isAdmin: initialAuth?.isAdmin ?? false,
   currentUser: initialAuth?.currentUser ?? null,
+  authUser: null,
+  authLoading: true,
+  units: [],
+  activeUnitId: null,
   quickEditMode: false,
   lookupPerson:
     initialAuth?.lookupPerson || initialAppState.personnel[0]?.name || 'Quân',
@@ -361,7 +547,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     let isSyncingNow = false;
 
     const syncFromRemote = () => {
-      if (isSyncingNow) return;
+      if (get().authUser || get().activeUnitId || isSyncingNow) return;
       isSyncingNow = true;
       set({ syncStatus: 'syncing' });
       storageService
@@ -452,6 +638,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     window.addEventListener('focus', handleFocus);
 
     const unsubscribeRealtime = storageService.subscribeRemoteState((remote) => {
+      if (get().authUser || get().activeUnitId) return;
       const prevSheets = get().sheets;
       const curUser = get().currentUser;
       const refreshedAuth = curUser
@@ -611,7 +798,252 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     return false;
   },
 
+  initAuthAndUnits: () => {
+    const hydrateForProfile = async (profile: AuthUserProfile | null) => {
+      if (!profile) {
+        if (unitRealtimeUnsubscribe) {
+          unitRealtimeUnsubscribe();
+          unitRealtimeUnsubscribe = null;
+        }
+        set((s) => ({
+          authUser: null,
+          authLoading: false,
+          units: [],
+          activeUnitId: null,
+          isAdmin: s.activeUnitId ? false : s.isAdmin,
+          currentUser: s.activeUnitId ? null : s.currentUser,
+        }));
+        return;
+      }
+
+      set({ authUser: profile, authLoading: true });
+      const userUnits = await unitService.listUserUnits(profile.id);
+      if (userUnits.length === 0) {
+        set({
+          authUser: profile,
+          units: [],
+          activeUnitId: null,
+          authLoading: false,
+        });
+        return;
+      }
+
+      const savedUnitId = loadLastActiveUnitId(profile.id);
+      const targetUnit =
+        userUnits.find((u) => u.unitId === savedUnitId) || userUnits[0];
+      const unitState = await unitService.loadUnitState(targetUnit.unitId);
+
+      set({
+        authUser: profile,
+        units: userUnits,
+        authLoading: false,
+      });
+
+      if (unitState) {
+        applyActiveUnitSubscription(targetUnit, profile, unitState);
+      }
+    };
+
+    void authService.getSessionProfile().then(hydrateForProfile);
+    return authService.onAuthStateChange((profile) => {
+      void hydrateForProfile(profile);
+    });
+  },
+
+  loginWithEmail: async (email, password) => {
+    const res = await authService.signInWithEmail(email, password);
+    if (!res.ok) {
+      get().showToast(res.error || 'Đăng nhập thất bại!', 'error');
+      return false;
+    }
+    get().showToast('Đăng nhập thành công!', 'success');
+    return true;
+  },
+
+  registerWithEmail: async (email, password, fullName) => {
+    const res = await authService.signUpWithEmail(email, password, fullName);
+    if (!res.ok) {
+      get().showToast(res.error || 'Đăng ký thất bại!', 'error');
+      return false;
+    }
+    if (res.needsEmailConfirm) {
+      get().showToast(
+        'Đã gửi email xác nhận. Vui lòng kiểm tra hộp thư để kích hoạt tài khoản!',
+        'info'
+      );
+      return true;
+    }
+    get().showToast('Tạo tài khoản thành công!', 'success');
+    return true;
+  },
+
+  loginWithOAuth: async (provider, hintEmail) => {
+    const res = await authService.signInWithOAuth(provider, hintEmail);
+    if (!res.ok) {
+      get().showToast(res.error || `Không thể đăng nhập bằng ${provider}`, 'error');
+      return false;
+    }
+    if (!res.redirected) {
+      get().showToast(
+        `Đã đăng nhập bằng ${provider === 'google' ? 'Google' : 'Facebook'}`,
+        'success'
+      );
+    }
+    return true;
+  },
+
+  linkOAuthProvider: async (provider) => {
+    const res = await authService.linkProvider(provider);
+    if (!res.ok) {
+      get().showToast(res.error || 'Không thể liên kết tài khoản', 'error');
+      return false;
+    }
+    if (res.profile) {
+      set({ authUser: res.profile });
+      get().showToast(
+        `Đã liên kết với ${provider === 'google' ? 'Google' : 'Facebook'}!`,
+        'success'
+      );
+    }
+    return true;
+  },
+
+  unlinkOAuthProvider: async (provider) => {
+    const res = await authService.unlinkProvider(provider);
+    if (!res.ok) {
+      get().showToast(res.error || 'Không thể hủy liên kết', 'error');
+      return false;
+    }
+    if (res.profile) {
+      set({ authUser: res.profile });
+      get().showToast('Đã hủy liên kết phương thức đăng nhập', 'info');
+    }
+    return true;
+  },
+
+  signOutAccount: async () => {
+    if (unitRealtimeUnsubscribe) {
+      unitRealtimeUnsubscribe();
+      unitRealtimeUnsubscribe = null;
+    }
+    await authService.signOut();
+    persistAuthSession(null);
+    set({
+      authUser: null,
+      units: [],
+      activeUnitId: null,
+      isAdmin: false,
+      currentUser: null,
+      quickEditMode: false,
+      notifications: [],
+      activeModal: null,
+    });
+    get().showToast('Đã đăng xuất tài khoản', 'info');
+  },
+
+  createUnit: async (unitName, useSampleData) => {
+    const s = get();
+    if (!s.authUser) return false;
+    try {
+      const initState = buildInitialUnitState(useSampleData, s.authUser.fullName);
+      const membership = await unitService.createUnit(
+        s.authUser.id,
+        unitName,
+        initState
+      );
+      const nextUnits = [...s.units, membership];
+      set({ units: nextUnits, activeModal: null });
+      applyActiveUnitSubscription(membership, s.authUser, initState);
+      s.showToast(`Đã tạo đơn vị "${membership.unitName}" (Mã mời: ${membership.inviteCode})`, 'success');
+      return true;
+    } catch (err) {
+      s.showToast((err as Error).message || 'Không thể tạo đơn vị', 'error');
+      return false;
+    }
+  },
+
+  joinUnit: async (inviteCode) => {
+    const s = get();
+    if (!s.authUser) return false;
+    try {
+      const membership = await unitService.joinUnitByCode(s.authUser.id, inviteCode);
+      const unitState = await unitService.loadUnitState(membership.unitId);
+      const nextUnits = [
+        ...s.units.filter((u) => u.unitId !== membership.unitId),
+        membership,
+      ];
+      set({ units: nextUnits, activeModal: null });
+      if (unitState) {
+        applyActiveUnitSubscription(membership, s.authUser, unitState);
+      }
+      s.showToast(`Đã tham gia đơn vị "${membership.unitName}"`, 'success');
+      return true;
+    } catch (err) {
+      s.showToast((err as Error).message || 'Mã mời không hợp lệ', 'error');
+      return false;
+    }
+  },
+
+  switchUnit: async (unitId) => {
+    const s = get();
+    if (!s.authUser) return;
+    const target = s.units.find((u) => u.unitId === unitId);
+    if (!target) return;
+    const unitState = await unitService.loadUnitState(unitId);
+    if (unitState) {
+      applyActiveUnitSubscription(target, s.authUser, unitState);
+      set({ activeModal: null });
+      s.showToast(`Đã chuyển sang ${target.unitName}`, 'info');
+    } else {
+      s.showToast('Không tải được dữ liệu đơn vị này', 'error');
+    }
+  },
+
+  linkPersonInActiveUnit: async (personName) => {
+    const s = get();
+    if (!s.authUser || !s.activeUnitId) return;
+    const ok = await unitService.updateMemberLinkedPerson(
+      s.activeUnitId,
+      s.authUser.id,
+      personName
+    );
+    if (!ok) {
+      s.showToast('Không thể cập nhật tên gắn kết', 'error');
+      return;
+    }
+    const nextUnits = s.units.map((u) =>
+      u.unitId === s.activeUnitId
+        ? { ...u, linkedPersonName: personName || undefined }
+        : u
+    );
+    const activeUnit = nextUnits.find((u) => u.unitId === s.activeUnitId);
+    const nextName =
+      personName || formatShortNameFromFull(s.authUser.fullName) || s.authUser.fullName;
+    set({
+      units: nextUnits,
+      currentUser: s.currentUser
+        ? { ...s.currentUser, name: nextName }
+        : {
+            code: activeUnit?.role === 'admin' ? '0' : 'M',
+            name: nextName,
+            fullName: s.authUser.fullName,
+            isAdmin: activeUnit?.role === 'admin',
+          },
+      lookupPerson: personName || s.lookupPerson,
+    });
+    s.showToast(
+      personName
+        ? `Đã gắn tài khoản với "${personName}"`
+        : 'Đã bỏ gắn tên quân số',
+      'success'
+    );
+  },
+
   logoutAdmin: () => {
+    if (get().authUser) {
+      void get().signOutAccount();
+      return;
+    }
     persistAuthSession(null);
     set({
       isAdmin: false,

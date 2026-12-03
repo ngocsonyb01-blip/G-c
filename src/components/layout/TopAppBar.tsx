@@ -8,7 +8,12 @@ export const TopAppBar: React.FC = () => {
   const activeSheetId = useDutyStore((s) => s.activeSheetId);
   const isAdmin = useDutyStore((s) => s.isAdmin);
   const currentUser = useDutyStore((s) => s.currentUser);
+  const authUser = useDutyStore((s) => s.authUser);
+  const units = useDutyStore((s) => s.units);
+  const activeUnitId = useDutyStore((s) => s.activeUnitId);
   const notifications = useDutyStore((s) => s.notifications);
+
+  const activeUnit = units.find((u) => u.unitId === activeUnitId) || null;
   const syncStatus = useDutyStore((s) => s.syncStatus);
   const logoutAdmin = useDutyStore((s) => s.logoutAdmin);
   const openModal = useDutyStore((s) => s.openModal);
@@ -95,9 +100,11 @@ export const TopAppBar: React.FC = () => {
             >
               {isMenu
                 ? currentUser
-                  ? `Kính chào ${currentUser.fullName}`
+                  ? activeUnit
+                    ? `${activeUnit.unitName} • ${currentUser.fullName}`
+                    : `Kính chào ${currentUser.fullName}`
                   : 'Kính chào đồng chí'
-                : `Cổng chính • ${sheets.length} tháng`}
+                : `${activeUnit ? activeUnit.unitName : 'Cổng chính'} • ${sheets.length} tháng`}
             </p>
           </div>
         </div>
@@ -144,6 +151,10 @@ export const TopAppBar: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                if (authUser) {
+                  openModal('accountUnits');
+                  return;
+                }
                 openConfirm({
                   title: 'Đăng xuất tài khoản',
                   message: `Bạn có muốn đăng xuất khỏi tài khoản ${currentUser.fullName}?`,
@@ -152,7 +163,7 @@ export const TopAppBar: React.FC = () => {
                   onConfirm: () => logoutAdmin(),
                 });
               }}
-              title="Bấm để đăng xuất"
+              title={authUser ? 'Tài khoản & Đơn vị' : 'Bấm để đăng xuất'}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 isMenu
                   ? 'bg-white/20 hover:bg-white/30 text-white border border-white/25'
@@ -160,7 +171,8 @@ export const TopAppBar: React.FC = () => {
               }`}
             >
               <span>
-                {currentUser.name} (#{currentUser.code})
+                {currentUser.name}
+                {authUser ? '' : ` (#${currentUser.code})`}
               </span>
             </button>
           ) : (

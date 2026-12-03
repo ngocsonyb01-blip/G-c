@@ -128,3 +128,23 @@ export interface AppState {
   adminPass: string;
   dec19LockedPatched?: boolean;
 }
+
+export type AuthProviderId = 'email' | 'google' | 'facebook';
+
+export interface AuthUserProfile {
+  id: string;
+  email: string;
+  fullName: string;
+  linkedProviders: AuthProviderId[];
+  avatarUrl?: string;
+}
+
+export type UnitRole = 'admin' | 'member';
+
+export interface UnitMembership {
+  unitId: string;
+  unitName: string;
+  inviteCode: string;
+  role: UnitRole;
+  linkedPersonName?: string;
+}

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { AppShell } from './components/layout/AppShell';
+import { AccountAndUnitsSheet } from './components/modals/AccountAndUnitsSheet';
 import { AddDateSheet } from './components/modals/AddDateSheet';
 import { AdminLoginSheet } from './components/modals/AdminLoginSheet';
 import { AdminMenuSheet } from './components/modals/AdminMenuSheet';
@@ -17,14 +18,18 @@ import { LoginGateScreen } from './screens/LoginGateScreen';
 import { MenuScreen } from './screens/MenuScreen';
 import { ScheduleScreen } from './screens/ScheduleScreen';
 import { StatsScreen } from './screens/StatsScreen';
+import { UnitSetupScreen } from './screens/UnitSetupScreen';
 import { useDutyStore } from './store/useDutyStore';
 
 export function App() {
   const activeTab = useDutyStore((s) => s.activeTab);
   const currentUser = useDutyStore((s) => s.currentUser);
+  const authUser = useDutyStore((s) => s.authUser);
+  const units = useDutyStore((s) => s.units);
   const activeModal = useDutyStore((s) => s.activeModal);
   const confirmDialog = useDutyStore((s) => s.confirmDialog);
   const initCloudSync = useDutyStore((s) => s.initCloudSync);
+  const initAuthAndUnits = useDutyStore((s) => s.initAuthAndUnits);
 
   const isOverlayOpen = Boolean(activeModal) || Boolean(confirmDialog);
 
@@ -34,9 +39,13 @@ export function App() {
   isOverlayOpenRef.current = isOverlayOpen;
 
   useEffect(() => {
-    const unsubscribe = initCloudSync();
-    return unsubscribe;
-  }, [initCloudSync]);
+    const unsubCloud = initCloudSync();
+    const unsubAuth = initAuthAndUnits();
+    return () => {
+      unsubCloud();
+      unsubAuth();
+    };
+  }, [initCloudSync, initAuthAndUnits]);
 
   // Khóa cuộn trang nền khi có cửa sổ/modal đang mở (hỗ trợ cả iOS Safari & Android)
   useLayoutEffect(() => {
@@ -99,8 +108,12 @@ export function App() {
     return () => cancelAnimationFrame(raf);
   }, [activeTab]);
 
-  if (!currentUser) {
+  if (!authUser && !currentUser) {
     return <LoginGateScreen />;
+  }
+
+  if (authUser && units.length === 0) {
+    return <UnitSetupScreen />;
   }
 
   return (
@@ -110,10 +123,11 @@ export function App() {
       {activeTab === 'stats' && <StatsScreen />}
       {activeTab === 'lookup' && <LookupScreen />}
 
-      {/* 8 Bottom Sheet Modals */}
+      {/* Bottom Sheet Modals */}
       <MonthPickerSheet />
       <AdminLoginSheet />
       <AdminMenuSheet />
+      <AccountAndUnitsSheet />
       <ChangePasswordSheet />
       <EditCellSheet />
       <NewSheetModal />
