@@ -7,6 +7,8 @@ import { supabase } from './supabase.client';
 
 const CLOUD_TABLE = 'duty_state';
 const CLOUD_ROW_ID = 'main';
+const IS_TEST_MODE = import.meta.env.VITE_TEST_MODE === 'true';
+const ACTIVE_STORAGE_KEY = IS_TEST_MODE ? 'cham_cong_cat_gac_test_v1' : STORAGE_KEY;
 
 function normalizeAlias(name: string): string {
   const t = name.trim();
@@ -115,8 +117,8 @@ function cloneDefaultState(): AppState {
 export const storageService = {
   loadState(): AppState {
     try {
-      let raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
+      let raw = localStorage.getItem(ACTIVE_STORAGE_KEY);
+      if (!raw && !IS_TEST_MODE) {
         for (const key of FALLBACK_STORAGE_KEYS) {
           raw = localStorage.getItem(key);
           if (raw) break;
@@ -144,7 +146,7 @@ export const storageService = {
 
   saveState(state: AppState): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(ACTIVE_STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Ignore quota / private browsing errors
     }
@@ -198,6 +200,7 @@ export const storageService = {
   },
 
   async fetchRemoteUpdatedAt(): Promise<string | null> {
+    if (IS_TEST_MODE) return null;
     try {
       const { data, error } = await supabase
         .from(CLOUD_TABLE)
@@ -212,6 +215,9 @@ export const storageService = {
   },
 
   async fetchRemoteState(): Promise<AppState | null> {
+    if (IS_TEST_MODE && localStorage.getItem(ACTIVE_STORAGE_KEY)) {
+      return this.loadState();
+    }
     try {
       const { data, error } = await supabase
         .from(CLOUD_TABLE)
@@ -242,6 +248,10 @@ export const storageService = {
   },
 
   async pushRemoteState(state: AppState): Promise<boolean> {
+    if (IS_TEST_MODE) {
+      this.saveState(state);
+      return true;
+    }
     try {
       const { error } = await supabase.from(CLOUD_TABLE).upsert(
         {
@@ -258,6 +268,7 @@ export const storageService = {
   },
 
   subscribeRemoteState(onRemoteUpdate: (state: AppState) => void): () => void {
+    if (IS_TEST_MODE) return () => {};
     const channel = supabase
       .channel('duty-state-realtime')
       .on(

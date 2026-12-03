@@ -82,6 +82,11 @@ export const TopAppBar: React.FC = () => {
                     : 'bg-slate-300'
                 }`}
               />
+              {import.meta.env.VITE_TEST_MODE === 'true' && (
+                <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9px] font-black uppercase shrink-0">
+                  TEST
+                </span>
+              )}
             </div>
             <p
               className={`text-[11px] font-medium truncate ${
