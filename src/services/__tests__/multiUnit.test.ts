@@ -370,4 +370,34 @@ describe('Guard Group Invitations, Identity Assignment, Hide/Delete & Auth Linki
     expect(reloaded.personnel[0].name).toBe('Bắc');
     expect(reloaded.sheets[0].days[0].shifts[0].assigned).toBe('Bắc');
   });
+
+  it('cho phép tham gia nhóm bằng mã nhóm GAC-XXXX và tự mở bảng chọn danh tính', async () => {
+    const stopAuth = useDutyStore.getState().initAuthAndUnits();
+    try {
+      const admin = (
+        await authService.signUpWithEmail('adm.code@test.vn', '123456', 'Admin Code')
+      ).profile!;
+      const group = await unitService.createUnit(
+        admin.id,
+        'Nhóm Mã',
+        makeSampleState('P.V.An'),
+        {
+          displayName: admin.fullName,
+          email: admin.email,
+          accountCode: admin.accountCode,
+        }
+      );
+
+      await useDutyStore.getState().registerWithEmail('mem.code@test.vn', '123456', 'Thành Viên Mã');
+      await new Promise((r) => setTimeout(r, 20));
+
+      const joined = await useDutyStore.getState().joinUnit(group.inviteCode);
+      expect(joined).toBe(true);
+      expect(useDutyStore.getState().activeUnitId).toBe(group.unitId);
+      expect(useDutyStore.getState().activeModal).toBe('memberIdentity');
+    } finally {
+      stopAuth();
+      await useDutyStore.getState().signOutAccount();
+    }
+  });
 });

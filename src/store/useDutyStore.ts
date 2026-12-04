@@ -144,6 +144,7 @@ interface DutyStoreState extends AppState {
   signOutAccount: () => Promise<void>;
   refreshGroupHub: () => Promise<void>;
   createUnit: (unitName: string, useSampleData: boolean) => Promise<boolean>;
+  joinUnit: (inviteCode: string) => Promise<boolean>;
   enterUnit: (unitId: string) => Promise<void>;
   exitActiveUnit: () => void;
   switchUnit: (unitId: string) => Promise<void>;
@@ -1251,6 +1252,29 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       return true;
     } catch (err) {
       s.showToast((err as Error).message || 'Không thể tạo nhóm gác', 'error');
+      return false;
+    }
+  },
+
+  joinUnit: async (inviteCode) => {
+    const s = get();
+    if (!s.authUser) return false;
+    try {
+      const membership = await unitService.joinUnitByCode(s.authUser.id, inviteCode, {
+        displayName: s.authUser.fullName,
+        email: s.authUser.email,
+        accountCode: s.authUser.accountCode,
+      });
+      const nextUnits = [
+        ...s.units.filter((u) => u.unitId !== membership.unitId),
+        membership,
+      ];
+      set({ units: nextUnits });
+      s.showToast(`Đã tham gia nhóm "${membership.unitName}"`, 'success');
+      await get().enterUnit(membership.unitId);
+      return true;
+    } catch (err) {
+      s.showToast((err as Error).message || 'Mã nhóm không hợp lệ', 'error');
       return false;
     }
   },

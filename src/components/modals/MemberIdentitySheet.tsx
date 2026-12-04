@@ -36,10 +36,8 @@ export const MemberIdentitySheet: React.FC = () => {
       subtitle={activeUnit.unitName}
     >
       <div className="p-4 space-y-3.5">
-        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-xs text-emerald-900">
-          Hãy chọn tên của bạn trong <strong>danh sách quân số</strong> của nhóm để
-          hệ thống đánh dấu lịch trực và thống kê ca. Nếu bạn chưa có tên trong danh
-          sách, hãy chọn <strong>Chế độ Khách</strong> để Quản trị viên thêm bạn sau.
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-900">
+          Chọn tên của bạn trong danh sách, hoặc vào Chế độ Khách.
         </div>
 
         <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
@@ -101,7 +99,7 @@ export const MemberIdentitySheet: React.FC = () => {
             className="w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-950 text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
             <UserX className="w-4 h-4" />
-            <span>Tôi chưa có tên trong danh sách — Vào chế độ Khách</span>
+            <span>Vào Chế độ Khách</span>
           </button>
         </div>
       </div>

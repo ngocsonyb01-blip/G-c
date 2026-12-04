@@ -34,22 +34,12 @@ const GoogleIcon: React.FC = () => (
   </svg>
 );
 
-const FacebookIcon: React.FC = () => (
-  <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-    <path
-      fill="#1877F2"
-      d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.41c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.97h-1.513c-1.491 0-1.956.93-1.956 1.886v2.268h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073Z"
-    />
-  </svg>
-);
-
 export const LoginGateScreen: React.FC = () => {
   const loginWithEmail = useDutyStore((s) => s.loginWithEmail);
   const registerWithEmail = useDutyStore((s) => s.registerWithEmail);
   const loginWithOAuth = useDutyStore((s) => s.loginWithOAuth);
   const requestPasswordReset = useDutyStore((s) => s.requestPasswordReset);
   const submitAdminLogin = useDutyStore((s) => s.submitAdminLogin);
-  const syncStatus = useDutyStore((s) => s.syncStatus);
 
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
   const [forgotMode, setForgotMode] = useState(false);
@@ -58,8 +48,8 @@ export const LoginGateScreen: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Sandbox OAuth picker
-  const [sandboxOAuth, setSandboxOAuth] = useState<'google' | 'facebook' | null>(null);
+  // Sandbox Google picker
+  const [sandboxPickerOpen, setSandboxPickerOpen] = useState(false);
   const [sandboxEmail, setSandboxEmail] = useState('');
   const [sandboxName, setSandboxName] = useState('');
   const [sandboxAccounts, setSandboxAccounts] = useState<SandboxAccountSummary[]>([]);
@@ -99,36 +89,27 @@ export const LoginGateScreen: React.FC = () => {
     }
   };
 
-  const handleOAuthClick = async (provider: 'google' | 'facebook') => {
+  const handleGoogleClick = async () => {
     if (isTestSandbox) {
       setSandboxAccounts(authService.listSandboxAccounts());
-      setSandboxEmail(
-        email.trim() ||
-          (provider === 'google' ? 'google.user@gmail.com' : 'fb.user@facebook.com')
-      );
-      setSandboxName(
-        provider === 'google' ? 'Người dùng Google' : 'Người dùng Facebook'
-      );
-      setSandboxOAuth(provider);
+      setSandboxEmail(email.trim() || 'google.user@gmail.com');
+      setSandboxName('Người dùng Google');
+      setSandboxPickerOpen(true);
       return;
     }
     setBusy(true);
     try {
-      await loginWithOAuth(provider);
+      await loginWithOAuth('google');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSandboxOAuthLogin = async (
-    provider: 'google' | 'facebook',
-    pickedEmail: string,
-    pickedName?: string
-  ) => {
+  const handleSandboxGoogleLogin = async (pickedEmail: string, pickedName?: string) => {
     setBusy(true);
     try {
-      const ok = await loginWithOAuth(provider, pickedEmail, pickedName);
-      if (ok) setSandboxOAuth(null);
+      const ok = await loginWithOAuth('google', pickedEmail, pickedName);
+      if (ok) setSandboxPickerOpen(false);
     } finally {
       setBusy(false);
     }
@@ -160,15 +141,15 @@ export const LoginGateScreen: React.FC = () => {
         <Toast />
 
         {/* Top Red Hero */}
-        <div className="bg-[#FF1744] text-white px-6 pt-10 pb-14 rounded-b-[36px] shadow-md text-center">
-          <div className="w-20 h-20 rounded-full mx-auto overflow-hidden border-[3px] border-white/80 shadow-lg bg-black">
+        <div className="bg-[#FF1744] text-white px-6 pt-9 pb-13 rounded-b-[32px] shadow-md text-center">
+          <div className="w-18 h-18 rounded-full mx-auto overflow-hidden border-[3px] border-white/80 shadow-lg bg-black">
             <img
               src="./app-icon.jpg"
               alt="Gác"
               className="w-full h-full object-cover"
             />
           </div>
-          <div className="flex items-center justify-center gap-2 mt-3">
+          <div className="flex items-center justify-center gap-2 mt-2.5">
             <h1 className="text-2xl font-black tracking-tight">Gác</h1>
             {isTestSandbox && (
               <span className="px-2 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black uppercase">
@@ -176,14 +157,14 @@ export const LoginGateScreen: React.FC = () => {
               </span>
             )}
           </div>
-          <p className="text-xs text-white/90 font-medium mt-1">
-            Quản lý lịch gác đa đơn vị • Đồng bộ tài khoản cá nhân
+          <p className="text-xs text-white/90 font-medium mt-0.5">
+            Quản lý lịch gác
           </p>
         </div>
 
         {/* Auth Card */}
-        <div className="px-4 -mt-9 flex-1 space-y-3 pb-4">
-          <div className="bg-white rounded-[24px] border border-slate-200/90 shadow-lg p-5 space-y-4">
+        <div className="px-4 -mt-8 flex-1 space-y-3 pb-6">
+          <div className="bg-white rounded-[24px] border border-slate-200/90 shadow-lg p-5 space-y-3.5">
             {/* Switch Login / Register */}
             <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
               <button
@@ -225,7 +206,7 @@ export const LoginGateScreen: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="Ví dụ: Nguyễn Văn An"
+                    placeholder="Nguyễn Văn An"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744]"
@@ -235,7 +216,7 @@ export const LoginGateScreen: React.FC = () => {
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                  Email tài khoản cá nhân
+                  Email
                 </label>
                 <input
                   type="email"
@@ -267,7 +248,7 @@ export const LoginGateScreen: React.FC = () => {
                     type="password"
                     required
                     minLength={6}
-                    placeholder="Tối thiểu 6 ký tự..."
+                    placeholder="••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744]"
@@ -280,16 +261,16 @@ export const LoginGateScreen: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setForgotMode(false)}
-                    className="px-3.5 py-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-700"
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700"
                   >
                     Quay lại
                   </button>
                   <button
                     type="submit"
                     disabled={busy}
-                    className="flex-1 py-3 rounded-xl bg-[#FF1744] hover:bg-[#D5002F] disabled:opacity-60 text-white text-xs font-extrabold"
+                    className="flex-1 py-2.5 rounded-xl bg-[#FF1744] hover:bg-[#D5002F] disabled:opacity-60 text-white text-xs font-extrabold"
                   >
-                    Gửi khôi phục mật khẩu
+                    Khôi phục mật khẩu
                   </button>
                 </div>
               ) : (
@@ -301,12 +282,12 @@ export const LoginGateScreen: React.FC = () => {
                   {authTab === 'login' ? (
                     <>
                       <Mail className="w-4 h-4" />
-                      <span>Đăng nhập bằng Email</span>
+                      <span>Đăng nhập</span>
                     </>
                   ) : (
                     <>
                       <UserPlus className="w-4 h-4" />
-                      <span>Đăng ký tài khoản mới</span>
+                      <span>Đăng ký</span>
                     </>
                   )}
                 </button>
@@ -317,46 +298,34 @@ export const LoginGateScreen: React.FC = () => {
             <div className="relative flex items-center py-0.5">
               <div className="flex-1 border-t border-slate-200" />
               <span className="px-2.5 text-[10px] font-bold uppercase text-slate-400">
-                Hoặc đăng nhập nhanh
+                Hoặc
               </span>
               <div className="flex-1 border-t border-slate-200" />
             </div>
 
-            {/* Google & Facebook */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleOAuthClick('google')}
-                className="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
-              >
-                <GoogleIcon />
-                <span>Google</span>
-              </button>
+            {/* Google Only */}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleGoogleClick()}
+              className="w-full py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
+            >
+              <GoogleIcon />
+              <span>Tiếp tục với Google</span>
+            </button>
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleOAuthClick('facebook')}
-                className="py-2.5 px-3 rounded-xl border border-[#1877F2]/30 bg-[#1877F2]/5 hover:bg-[#1877F2]/10 text-[#1877F2] text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
-              >
-                <FacebookIcon />
-                <span>Facebook</span>
-              </button>
-            </div>
-
-            {/* Sandbox OAuth Account Picker */}
-            {isTestSandbox && sandboxOAuth && (
+            {/* Sandbox Google Account Picker */}
+            {isTestSandbox && sandboxPickerOpen && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold text-slate-900">
-                    Chọn tài khoản {sandboxOAuth === 'google' ? 'Google' : 'Facebook'} (Sandbox)
+                    Chọn tài khoản Google (Sandbox)
                   </span>
                   <button
                     type="button"
-                    onClick={() => setSandboxOAuth(null)}
+                    onClick={() => setSandboxPickerOpen(false)}
                     className="p-1 rounded-lg text-slate-500 hover:bg-amber-100"
-                    aria-label="Đóng chọn tài khoản"
+                    aria-label="Đóng"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -364,18 +333,15 @@ export const LoginGateScreen: React.FC = () => {
 
                 {sandboxAccounts.length > 0 && (
                   <div className="space-y-1">
-                    <div className="text-[10px] font-bold text-slate-500 uppercase">
-                      Tài khoản đã tạo trên máy:
-                    </div>
                     {sandboxAccounts.map((acc) => {
-                      const provEmail = acc.oauthEmails?.[sandboxOAuth] || acc.email;
-                      const isLinked = acc.linkedProviders.includes(sandboxOAuth);
+                      const provEmail = acc.oauthEmails?.google || acc.email;
+                      const isLinked = acc.linkedProviders.includes('google');
                       return (
                         <button
                           key={acc.id}
                           type="button"
                           onClick={() =>
-                            void handleSandboxOAuthLogin(sandboxOAuth, provEmail, acc.fullName)
+                            void handleSandboxGoogleLogin(provEmail, acc.fullName)
                           }
                           className="w-full text-left px-2.5 py-2 rounded-xl bg-white border border-amber-200 hover:border-[#FF1744] flex items-center justify-between gap-2"
                         >
@@ -394,7 +360,7 @@ export const LoginGateScreen: React.FC = () => {
                                 : 'bg-slate-100 text-slate-600'
                             }`}
                           >
-                            {isLinked ? 'Đã liên kết' : 'Liên kết & vào'}
+                            {isLinked ? 'Đã liên kết' : 'Chọn'}
                           </span>
                         </button>
                       );
@@ -403,12 +369,9 @@ export const LoginGateScreen: React.FC = () => {
                 )}
 
                 <div className="space-y-1.5 pt-1 border-t border-amber-200/80">
-                  <div className="text-[10px] font-bold text-slate-600">
-                    Hoặc nhập email {sandboxOAuth === 'google' ? 'Google' : 'Facebook'} mới:
-                  </div>
                   <input
                     type="email"
-                    placeholder="Email tài khoản..."
+                    placeholder="Email Google..."
                     value={sandboxEmail}
                     onChange={(e) => setSandboxEmail(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold outline-none"
@@ -424,36 +387,15 @@ export const LoginGateScreen: React.FC = () => {
                     type="button"
                     disabled={busy || !sandboxEmail.trim()}
                     onClick={() =>
-                      void handleSandboxOAuthLogin(sandboxOAuth, sandboxEmail, sandboxName)
+                      void handleSandboxGoogleLogin(sandboxEmail, sandboxName)
                     }
                     className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold"
                   >
-                    Tiếp tục với {sandboxOAuth === 'google' ? 'Google' : 'Facebook'}
+                    Vào bằng Google
                   </button>
                 </div>
               </div>
             )}
-
-            <div className="pt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  syncStatus === 'synced'
-                    ? 'bg-[#10B981]'
-                    : syncStatus === 'syncing'
-                    ? 'bg-amber-400 animate-pulse'
-                    : 'bg-slate-300'
-                }`}
-              />
-              <span>
-                {isTestSandbox
-                  ? 'Chế độ Test cục bộ (không ghi vào dữ liệu thật)'
-                  : syncStatus === 'synced'
-                  ? 'Đã kết nối máy chủ'
-                  : syncStatus === 'syncing'
-                  ? 'Đang kết nối máy chủ...'
-                  : 'Chế độ ngoại tuyến'}
-              </span>
-            </div>
           </div>
 
           {/* Collapsible Legacy Numeric Code Mode */}
@@ -463,7 +405,7 @@ export const LoginGateScreen: React.FC = () => {
               onClick={() => setShowLegacy((v) => !v)}
               className="w-full px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors"
             >
-              <span>Đăng nhập bằng mã số nội bộ (Chế độ cũ)</span>
+              <span>Đăng nhập bằng mã số cũ</span>
               {showLegacy ? (
                 <ChevronUp className="w-4 h-4 text-slate-400" />
               ) : (
@@ -481,7 +423,7 @@ export const LoginGateScreen: React.FC = () => {
                     <input
                       type="password"
                       inputMode="numeric"
-                      placeholder="Nhập mã số nội bộ..."
+                      placeholder="Nhập mã số..."
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold tracking-widest outline-none focus:ring-2 focus:ring-[#10B981]"
@@ -491,14 +433,14 @@ export const LoginGateScreen: React.FC = () => {
                       className="w-full py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
                     >
                       <LogIn className="w-3.5 h-3.5" />
-                      <span>Vào bằng mã số</span>
+                      <span>Vào</span>
                     </button>
                   </>
                 ) : (
                   <>
                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                       <KeyRound className="w-3.5 h-3.5 text-[#FF1744]" />
-                      <span>Xác thực mật mã lớp 2</span>
+                      <span>Mật mã Admin</span>
                     </div>
                     <input
                       type="password"
@@ -533,10 +475,6 @@ export const LoginGateScreen: React.FC = () => {
               </form>
             )}
           </div>
-        </div>
-
-        <div className="py-4 text-center text-[11px] text-slate-400 font-medium">
-          Liên kết Email • Google • Facebook về cùng 1 tài khoản
         </div>
       </div>
     </div>

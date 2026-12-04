@@ -10,6 +10,7 @@ import {
   Link2,
   LogOut,
   Plus,
+  RefreshCw,
   Send,
   Shield,
   Trash2,
@@ -53,6 +54,9 @@ export const AccountAndUnitsSheet: React.FC = () => {
   const adminCreatePersonAndAssign = useDutyStore(
     (s) => s.adminCreatePersonAndAssign
   );
+  const regenerateActiveUnitInviteCode = useDutyStore(
+    (s) => s.regenerateActiveUnitInviteCode
+  );
   const toggleHideUnit = useDutyStore((s) => s.toggleHideUnit);
   const deleteUnitById = useDutyStore((s) => s.deleteUnitById);
   const loadActiveUnitMembers = useDutyStore((s) => s.loadActiveUnitMembers);
@@ -72,7 +76,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
   const [showEmailForm, setShowEmailForm] = useState(false);
   const [emailDraft, setEmailDraft] = useState('');
   const [passwordDraft, setPasswordDraft] = useState('');
-  const [linkingOAuth, setLinkingOAuth] = useState<'google' | 'facebook' | null>(null);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [linkEmailDraft, setLinkEmailDraft] = useState('');
 
   // Active group editing & invitation
@@ -108,19 +112,18 @@ export const AccountAndUnitsSheet: React.FC = () => {
   const isCurrentUnitAdmin = activeUnit?.role === 'admin';
   const visibleUnits = units.filter((u) => !u.isHidden);
 
-  const handleCopyAccountCode = async () => {
+  const handleCopyText = async (val: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(authUser.accountCode);
-      showToast(`Đã chép mã định danh ${authUser.accountCode}`, 'success');
+      await navigator.clipboard.writeText(val);
+      showToast(`Đã chép ${label}: ${val}`, 'success');
     } catch {
-      showToast(`Mã định danh: ${authUser.accountCode}`, 'info');
+      showToast(`${label}: ${val}`, 'info');
     }
   };
 
   const providers: Array<{ id: AuthProviderId; label: string; colorClass: string }> = [
     { id: 'email', label: 'Email & Mật khẩu', colorClass: 'bg-slate-800 text-white' },
     { id: 'google', label: 'Google', colorClass: 'bg-rose-500 text-white' },
-    { id: 'facebook', label: 'Facebook', colorClass: 'bg-[#1877F2] text-white' },
   ];
 
   return (
@@ -131,93 +134,86 @@ export const AccountAndUnitsSheet: React.FC = () => {
       subtitle={`${authUser.fullName} • ${authUser.accountCode}`}
     >
       <div className="p-4 space-y-4">
-        {/* 1. Account, Account Code & Identity Linking */}
+        {/* 1. Account, Account Code & Email/Google Linking */}
         <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              {editingName ? (
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={nameDraft}
-                    onChange={(e) => setNameDraft(e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold outline-none"
-                    placeholder="Nhập họ tên..."
-                  />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await updateAccountProfileName(nameDraft);
-                      if (ok) setEditingName(false);
-                    }}
-                    className="px-2 py-1 rounded-lg bg-[#10B981] text-white text-[10px] font-extrabold"
-                  >
-                    Lưu
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingName(false)}
-                    className="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-bold"
-                  >
-                    Hủy
-                  </button>
+          <div className="min-w-0">
+            {editingName ? (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold outline-none"
+                  placeholder="Họ tên..."
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await updateAccountProfileName(nameDraft);
+                    if (ok) setEditingName(false);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-[#10B981] text-white text-[10px] font-extrabold"
+                >
+                  Lưu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingName(false)}
+                  className="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-bold"
+                >
+                  Hủy
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <div className="text-sm font-black text-slate-900 truncate">
+                  {authUser.fullName}
                 </div>
-              ) : (
-                <div className="flex items-center gap-1.5">
-                  <div className="text-sm font-black text-slate-900 truncate">
-                    {authUser.fullName}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNameDraft(authUser.fullName);
-                      setEditingName(true);
-                    }}
-                    title="Đổi tên hiển thị"
-                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
-                  >
-                    <Edit3 className="w-3 h-3" />
-                  </button>
-                </div>
-              )}
-              <div className="text-[11px] text-slate-500 truncate">{authUser.email}</div>
-            </div>
-            <span className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-extrabold shrink-0">
-              1 tài khoản chung
-            </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNameDraft(authUser.fullName);
+                    setEditingName(true);
+                  }}
+                  title="Đổi tên"
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+                >
+                  <Edit3 className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+            <div className="text-[11px] text-slate-500 truncate">{authUser.email}</div>
           </div>
 
           {/* Personal Account Code */}
           <div className="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-3 py-2 gap-2">
-            <div className="min-w-0">
-              <div className="text-[10px] font-bold text-slate-500">
-                Mã định danh tài khoản của bạn
-              </div>
-              <div className="text-xs font-black tracking-widest text-slate-900">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[11px] font-bold text-slate-500">Mã cá nhân:</span>
+              <span className="text-xs font-black tracking-widest text-slate-900">
                 {authUser.accountCode}
-              </div>
+              </span>
             </div>
             <button
               type="button"
-              onClick={() => void handleCopyAccountCode()}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 shrink-0"
+              onClick={() => void handleCopyText(authUser.accountCode, 'mã cá nhân')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100 shrink-0"
             >
-              <Copy className="w-3.5 h-3.5 text-[#10B981]" />
-              <span>Chép mã</span>
+              <Copy className="w-3 h-3 text-[#10B981]" />
+              <span>Chép</span>
             </button>
           </div>
 
-          <div className="pt-1 space-y-1.5">
+          <div className="pt-0.5 space-y-1.5">
             <div className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
               <Link2 className="w-3.5 h-3.5 text-[#10B981]" />
-              <span>Liên kết đăng nhập (vào cùng 1 dữ liệu từ mọi cách):</span>
+              <span>Liên kết đăng nhập</span>
             </div>
 
             {providers.map((p) => {
               const linked = authUser.linkedProviders.includes(p.id);
               const linkedEmail = authUser.providerEmails?.[p.id];
               const canUnlink =
-                linked && authUser.linkedProviders.length > 1 && p.id !== 'email';
+                linked && authUser.linkedProviders.length > 1 && p.id === 'google';
 
               return (
                 <div
@@ -229,7 +225,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                       <span
                         className={`w-6 h-6 rounded-lg text-[10px] font-black flex items-center justify-center shrink-0 ${p.colorClass}`}
                       >
-                        {p.id === 'google' ? 'G' : p.id === 'facebook' ? 'f' : '@'}
+                        {p.id === 'google' ? 'G' : '@'}
                       </span>
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-800">{p.label}</div>
@@ -258,7 +254,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                           }}
                           className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-extrabold"
                         >
-                          {linked ? 'Đổi MK' : 'Gắn Email/MK'}
+                          {linked ? 'Đổi MK' : 'Gắn Email'}
                         </button>
                       </div>
                     ) : linked ? (
@@ -272,12 +268,11 @@ export const AccountAndUnitsSheet: React.FC = () => {
                             type="button"
                             onClick={() =>
                               openConfirm({
-                                title: `Hủy liên kết ${p.label}`,
-                                message: `Sau khi hủy, bạn sẽ không thể dùng ${p.label} để vào tài khoản này cho đến khi liên kết lại.`,
+                                title: 'Hủy liên kết Google',
+                                message: 'Bạn có chắc muốn hủy liên kết tài khoản Google này?',
                                 confirmLabel: 'Hủy liên kết',
                                 tone: 'warning',
-                                onConfirm: () =>
-                                  void unlinkOAuthProvider(p.id as 'google' | 'facebook'),
+                                onConfirm: () => void unlinkOAuthProvider('google'),
                               })
                             }
                             title="Hủy liên kết"
@@ -292,15 +287,15 @@ export const AccountAndUnitsSheet: React.FC = () => {
                         type="button"
                         onClick={() => {
                           if (isTestSandbox) {
-                            setLinkingOAuth(p.id as 'google' | 'facebook');
+                            setLinkingGoogle(true);
                             setLinkEmailDraft(authUser.email || '');
                           } else {
-                            void linkOAuthProvider(p.id as 'google' | 'facebook');
+                            void linkOAuthProvider('google');
                           }
                         }}
                         className="px-2.5 py-1 rounded-lg bg-[#FF1744]/10 hover:bg-[#FF1744]/20 text-[#FF1744] text-[11px] font-extrabold shrink-0"
                       >
-                        Liên kết ngay
+                        Liên kết
                       </button>
                     )}
                   </div>
@@ -311,7 +306,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                         type="email"
                         value={emailDraft}
                         onChange={(e) => setEmailDraft(e.target.value)}
-                        placeholder="Email đăng nhập..."
+                        placeholder="Email..."
                         className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold outline-none"
                       />
                       <input
@@ -343,46 +338,38 @@ export const AccountAndUnitsSheet: React.FC = () => {
                           }}
                           className="px-3 py-1 rounded-lg bg-[#FF1744] text-white text-[11px] font-extrabold"
                         >
-                          Lưu Email/MK
+                          Lưu
                         </button>
                       </div>
                     </div>
                   )}
 
-                  {isTestSandbox && linkingOAuth === p.id && !linked && (
-                    <div className="pt-1.5 border-t border-slate-100 space-y-1.5">
-                      <div className="text-[10px] font-bold text-slate-500">
-                        Nhập email {p.label} muốn liên kết vào tài khoản này (Sandbox):
-                      </div>
-                      <div className="flex gap-1.5">
-                        <input
-                          type="email"
-                          value={linkEmailDraft}
-                          onChange={(e) => setLinkEmailDraft(e.target.value)}
-                          placeholder={`email@${p.id}.com`}
-                          className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const ok = await linkOAuthProvider(
-                              p.id as 'google' | 'facebook',
-                              linkEmailDraft
-                            );
-                            if (ok) setLinkingOAuth(null);
-                          }}
-                          className="px-2.5 py-1.5 rounded-lg bg-[#10B981] text-white text-[11px] font-extrabold"
-                        >
-                          Gắn
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLinkingOAuth(null)}
-                          className="px-2 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold"
-                        >
-                          Hủy
-                        </button>
-                      </div>
+                  {isTestSandbox && p.id === 'google' && linkingGoogle && !linked && (
+                    <div className="pt-1.5 border-t border-slate-100 flex gap-1.5">
+                      <input
+                        type="email"
+                        value={linkEmailDraft}
+                        onChange={(e) => setLinkEmailDraft(e.target.value)}
+                        placeholder="Email Google..."
+                        className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await linkOAuthProvider('google', linkEmailDraft);
+                          if (ok) setLinkingGoogle(false);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#10B981] text-white text-[11px] font-extrabold"
+                      >
+                        Gắn
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLinkingGoogle(false)}
+                        className="px-2 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold"
+                      >
+                        Hủy
+                      </button>
                     </div>
                   )}
                 </div>
@@ -391,7 +378,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
           </div>
         </div>
 
-        {/* 2. Active Guard Group: Invites, Identity & Member Assignment */}
+        {/* 2. Active Guard Group: Code, Invites, Identity & Member Assignment */}
         {activeUnit && (
           <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -435,7 +422,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                         setUnitNameDraft(activeUnit.unitName);
                         setRenamingUnit(true);
                       }}
-                      title="Đổi tên nhóm gác"
+                      title="Đổi tên nhóm"
                       className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                     >
                       <Edit3 className="w-3 h-3" />
@@ -460,17 +447,55 @@ export const AccountAndUnitsSheet: React.FC = () => {
               </span>
             </div>
 
+            {/* Group Join Code */}
+            <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[11px] font-bold text-slate-500">Mã nhóm:</span>
+                <span className="text-xs font-black tracking-widest text-slate-900">
+                  {activeUnit.inviteCode}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isCurrentUnitAdmin && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openConfirm({
+                        title: 'Đổi mã nhóm',
+                        message: 'Tạo mã nhóm mới và hủy mã cũ?',
+                        confirmLabel: 'Đổi mã',
+                        tone: 'warning',
+                        onConfirm: () => void regenerateActiveUnitInviteCode(),
+                      })
+                    }
+                    title="Đổi mã nhóm"
+                    className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleCopyText(activeUnit.inviteCode, 'mã nhóm')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                >
+                  <Copy className="w-3 h-3 text-[#10B981]" />
+                  <span>Chép</span>
+                </button>
+              </div>
+            </div>
+
             {/* Admin: Invite Member by Gmail or Personal Account Code */}
             {isCurrentUnitAdmin && (
-              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 space-y-2">
+              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-2.5 space-y-2">
                 <div className="text-[11px] font-extrabold text-emerald-950 flex items-center gap-1">
                   <UserPlus className="w-3.5 h-3.5 text-[#10B981]" />
-                  <span>Mời thành viên vào nhóm gác:</span>
+                  <span>Mời thành viên</span>
                 </div>
                 <div className="flex gap-1.5">
                   <input
                     type="text"
-                    placeholder="Nhập Gmail hoặc mã TK-XXXXXX..."
+                    placeholder="Gmail hoặc mã TK-..."
                     value={inviteQuery}
                     onChange={(e) => setInviteQuery(e.target.value)}
                     className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-[#10B981]"
@@ -490,19 +515,14 @@ export const AccountAndUnitsSheet: React.FC = () => {
                 </div>
 
                 {unitPendingInvitations.length > 0 && (
-                  <div className="space-y-1 pt-1">
-                    <div className="text-[10px] font-bold text-emerald-800">
-                      Đang chờ đồng ý ({unitPendingInvitations.length}):
-                    </div>
+                  <div className="space-y-1 pt-0.5">
                     {unitPendingInvitations.map((inv) => (
                       <div
                         key={inv.id}
                         className="flex items-center justify-between gap-2 bg-white border border-emerald-200/80 rounded-lg px-2.5 py-1.5"
                       >
                         <span className="text-[11px] font-bold text-slate-700 truncate">
-                          {inv.targetAccountCode
-                            ? `${inv.targetAccountCode} (${inv.targetEmail || ''})`
-                            : inv.targetEmail}
+                          {inv.targetAccountCode || inv.targetEmail}
                         </span>
                         <button
                           type="button"
@@ -522,7 +542,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
             <div className="space-y-1.5">
               <label className="block text-[11px] font-bold text-slate-600 flex items-center gap-1">
                 <UserCheck className="w-3.5 h-3.5 text-[#10B981]" />
-                <span>Danh tính của bạn trong danh sách nhóm gác:</span>
+                <span>Tên của bạn</span>
               </label>
               <div className="flex gap-1.5">
                 <select
@@ -531,7 +551,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                   className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-[#10B981]"
                 >
                   <option value="">
-                    {activeUnit.isGuest ? '— Đang ở Chế độ Khách —' : '— Chưa chọn tên —'}
+                    {activeUnit.isGuest ? '— Chế độ Khách —' : '— Chưa chọn —'}
                   </option>
                   {personnel.map((p) => (
                     <option key={p.name} value={p.name}>
@@ -544,7 +564,6 @@ export const AccountAndUnitsSheet: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void selectGuestModeInActiveUnit()}
-                    title="Chưa có tên trong danh sách -> Vào Chế độ Khách"
                     className="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0"
                   >
                     <UserX className="w-3.5 h-3.5" />
@@ -559,9 +578,9 @@ export const AccountAndUnitsSheet: React.FC = () => {
               <div className="pt-2 border-t border-slate-100 space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-700">
                   <Users className="w-3.5 h-3.5 text-[#FF1744]" />
-                  <span>Thành viên nhóm ({unitMembers.length})</span>
+                  <span>Thành viên ({unitMembers.length})</span>
                 </div>
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
                   {unitMembers.map((m) => {
                     const isSelf = m.userId === authUser.id;
                     const isCreatingHere = creatingForUserId === m.userId;
@@ -582,7 +601,6 @@ export const AccountAndUnitsSheet: React.FC = () => {
                               )}
                             </div>
                             <div className="text-[10px] text-slate-500 truncate">
-                              {m.accountCode ? `${m.accountCode} • ` : ''}
                               {m.email}
                             </div>
                           </div>
@@ -604,21 +622,21 @@ export const AccountAndUnitsSheet: React.FC = () => {
                                       : 'bg-white border border-slate-200 text-slate-600'
                                   }`}
                                 >
-                                  {m.role === 'admin' ? 'Quản trị viên' : 'Thành viên'}
+                                  {m.role === 'admin' ? 'Quản trị' : 'Thành viên'}
                                 </button>
                                 {!isSelf && (
                                   <button
                                     type="button"
                                     onClick={() =>
                                       openConfirm({
-                                        title: 'Xóa thành viên khỏi nhóm',
-                                        message: `Xóa ${m.displayName} khỏi nhóm gác "${activeUnit.unitName}"?`,
+                                        title: 'Xóa thành viên',
+                                        message: `Xóa ${m.displayName} khỏi nhóm?`,
                                         confirmLabel: 'Xóa',
                                         tone: 'danger',
                                         onConfirm: () => void removeUnitMember(m.userId),
                                       })
                                     }
-                                    title="Xóa khỏi nhóm"
+                                    title="Xóa thành viên"
                                     className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                                   >
                                     <UserMinus className="w-3.5 h-3.5" />
@@ -633,17 +651,12 @@ export const AccountAndUnitsSheet: React.FC = () => {
                                     : 'bg-slate-200/70 text-slate-600'
                                 }`}
                               >
-                                {m.isOwner
-                                  ? 'Quản trị (Chủ nhóm)'
-                                  : m.role === 'admin'
-                                  ? 'Quản trị viên'
-                                  : 'Thành viên'}
+                                {m.role === 'admin' ? 'Quản trị' : 'Thành viên'}
                               </span>
                             )}
                           </div>
                         </div>
 
-                        {/* Member identity display / Admin assignment controls */}
                         {isCurrentUnitAdmin ? (
                           <div className="space-y-1.5">
                             <div className="flex items-center gap-1.5">
@@ -655,9 +668,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                                 className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 outline-none"
                               >
                                 <option value="">
-                                  {m.isGuest
-                                    ? '— Đang là Khách (chọn tên hoặc tạo mới) —'
-                                    : '— Chưa gắn tên quân số —'}
+                                  {m.isGuest ? '— Khách —' : '— Chưa gắn tên —'}
                                 </option>
                                 {personnel.map((p) => (
                                   <option key={p.name} value={p.name}>
@@ -691,7 +702,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                               <div className="rounded-lg bg-white border border-slate-200 p-2 space-y-1.5">
                                 <div className="flex items-center justify-between">
                                   <span className="text-[10px] font-bold text-slate-600">
-                                    Tạo mới trong danh sách quân số &amp; gắn cho {m.displayName}:
+                                    Thêm vào quân số &amp; gắn luôn:
                                   </span>
                                   <button
                                     type="button"
@@ -704,7 +715,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                                 <div className="grid grid-cols-2 gap-1.5">
                                   <input
                                     type="text"
-                                    placeholder="Họ và tên đầy đủ..."
+                                    placeholder="Họ và tên..."
                                     value={newPersonFull}
                                     onChange={(e) => {
                                       setNewPersonFull(e.target.value);
@@ -716,7 +727,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                                   />
                                   <input
                                     type="text"
-                                    placeholder="Tên rút gọn (vd: N.V.An)..."
+                                    placeholder="Tên rút gọn..."
                                     value={newPersonShort}
                                     onChange={(e) => setNewPersonShort(e.target.value)}
                                     className="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-bold outline-none"
@@ -734,7 +745,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                                   }}
                                   className="w-full py-1.5 rounded-lg bg-[#10B981] text-white text-[11px] font-extrabold"
                                 >
-                                  Tạo tên trong danh sách &amp; Gắn ngay
+                                  Tạo &amp; Gắn
                                 </button>
                               </div>
                             )}
@@ -744,15 +755,15 @@ export const AccountAndUnitsSheet: React.FC = () => {
                             {m.isGuest ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
                                 <UserX className="w-3 h-3" />
-                                Chế độ Khách (chờ Quản trị viên thêm tên)
+                                Khách
                               </span>
                             ) : m.linkedPersonName ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold">
                                 <UserCheck className="w-3 h-3" />
-                                Quân số: {m.linkedPersonName}
+                                {m.linkedPersonName}
                               </span>
                             ) : (
-                              <span className="text-slate-400">Chưa gắn tên quân số</span>
+                              <span className="text-slate-400">Chưa gắn tên</span>
                             )}
                           </div>
                         )}
@@ -763,7 +774,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
               </div>
             )}
 
-            {/* Group Actions: Hide (everybody) or Delete (Admin only) — NO Leave */}
+            {/* Group Actions: Hide (everybody) or Delete (Admin only) */}
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -771,7 +782,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                 className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-slate-900"
               >
                 <EyeOff className="w-3.5 h-3.5" />
-                <span>Ẩn nhóm khỏi trang chủ</span>
+                <span>Ẩn nhóm</span>
               </button>
 
               {isCurrentUnitAdmin && (
@@ -779,10 +790,9 @@ export const AccountAndUnitsSheet: React.FC = () => {
                   type="button"
                   onClick={() =>
                     openConfirm({
-                      title: `Xóa nhóm gác "${activeUnit.unitName}"`,
-                      message:
-                        'Toàn bộ lịch gác, quân số và thành viên của nhóm này sẽ bị xóa vĩnh viễn!',
-                      confirmLabel: 'Xóa vĩnh viễn',
+                      title: `Xóa nhóm "${activeUnit.unitName}"`,
+                      message: 'Toàn bộ lịch và thành viên nhóm sẽ bị xóa.',
+                      confirmLabel: 'Xóa nhóm',
                       tone: 'danger',
                       onConfirm: () => void deleteUnitById(activeUnit.unitId),
                     })
@@ -790,7 +800,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Xóa nhóm gác</span>
+                  <span>Xóa nhóm</span>
                 </button>
               )}
             </div>
@@ -801,7 +811,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-extrabold text-slate-800">
-              Chuyển nhanh nhóm gác ({visibleUnits.length})
+              Nhóm gác ({visibleUnits.length})
             </span>
             <button
               type="button"
@@ -809,7 +819,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FF1744]/10 text-[#FF1744] text-[10px] font-extrabold"
             >
               <Plus className="w-3 h-3" />
-              Tạo nhóm mới
+              Tạo mới
             </button>
           </div>
 
@@ -818,7 +828,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="Tên nhóm gác mới..."
+                  placeholder="Tên nhóm..."
                   value={newUnitName}
                   onChange={(e) => setNewUnitName(e.target.value)}
                   className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold outline-none"
@@ -845,7 +855,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                   onChange={(e) => setNewUnitSample(e.target.checked)}
                   className="w-3.5 h-3.5 accent-[#FF1744]"
                 />
-                <span>Nạp sẵn dữ liệu mẫu 2026</span>
+                <span>Dữ liệu mẫu 2026</span>
               </label>
             </div>
           )}
@@ -857,7 +867,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
               className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-extrabold text-slate-700 flex items-center justify-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Về trang danh sách nhóm gác</span>
+              <span>Về Trang chủ Nhóm gác</span>
             </button>
           )}
 
@@ -883,7 +893,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
                       {isAct
                         ? 'Đang mở'
                         : u.role === 'admin'
-                        ? 'Quản trị viên'
+                        ? 'Quản trị'
                         : 'Thành viên'}
                     </span>
                   </button>
@@ -900,7 +910,7 @@ export const AccountAndUnitsSheet: React.FC = () => {
           className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[#FF1744] text-xs font-extrabold flex items-center justify-center gap-1.5"
         >
           <LogOut className="w-4 h-4" />
-          <span>Đăng xuất tài khoản</span>
+          <span>Đăng xuất</span>
         </button>
       </div>
     </BottomSheet>

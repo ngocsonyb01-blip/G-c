@@ -9,6 +9,7 @@ import {
   Crown,
   Eye,
   EyeOff,
+  KeyRound,
   Link2,
   LogOut,
   Mail,
@@ -29,6 +30,7 @@ export const GroupHubScreen: React.FC = () => {
   const pendingInvitations = useDutyStore((s) => s.pendingInvitations);
   const enterUnit = useDutyStore((s) => s.enterUnit);
   const createUnit = useDutyStore((s) => s.createUnit);
+  const joinUnit = useDutyStore((s) => s.joinUnit);
   const acceptInvitation = useDutyStore((s) => s.acceptInvitation);
   const declineInvitation = useDutyStore((s) => s.declineInvitation);
   const toggleHideUnit = useDutyStore((s) => s.toggleHideUnit);
@@ -39,8 +41,10 @@ export const GroupHubScreen: React.FC = () => {
   const openConfirm = useDutyStore((s) => s.openConfirm);
   const showToast = useDutyStore((s) => s.showToast);
 
+  const [actionTab, setActionTab] = useState<'create' | 'join'>('create');
   const [unitName, setUnitName] = useState('');
   const [useSampleData, setUseSampleData] = useState(true);
+  const [joinCode, setJoinCode] = useState('');
   const [showHidden, setShowHidden] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -53,9 +57,9 @@ export const GroupHubScreen: React.FC = () => {
   const handleCopyAccountCode = async () => {
     try {
       await navigator.clipboard.writeText(authUser.accountCode);
-      showToast(`Đã chép mã định danh ${authUser.accountCode}`, 'success');
+      showToast(`Đã chép ${authUser.accountCode}`, 'success');
     } catch {
-      showToast(`Mã định danh: ${authUser.accountCode}`, 'info');
+      showToast(`Mã: ${authUser.accountCode}`, 'info');
     }
   };
 
@@ -71,16 +75,28 @@ export const GroupHubScreen: React.FC = () => {
     }
   };
 
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!joinCode.trim()) return;
+    setBusy(true);
+    try {
+      const ok = await joinUnit(joinCode);
+      if (ok) setJoinCode('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="min-h-[100dvh] bg-[#E9EBEF] flex justify-center">
       <div className="w-full max-w-[540px] min-h-[100dvh] bg-[#F6F6F8] shadow-xl relative flex flex-col safe-top safe-bottom">
         <Toast />
 
         {/* Red Hero Header */}
-        <div className="bg-[#FF1744] text-white px-4 pt-5 pb-6 rounded-b-[28px] shadow-md space-y-3">
+        <div className="bg-[#FF1744] text-white px-4 pt-4 pb-5 rounded-b-[28px] shadow-md space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-11 h-11 rounded-2xl overflow-hidden border-2 border-white/60 bg-black shrink-0">
+              <div className="w-10 h-10 rounded-2xl overflow-hidden border-2 border-white/60 bg-black shrink-0">
                 <img
                   src="./app-icon.jpg"
                   alt="Gác"
@@ -89,16 +105,13 @@ export const GroupHubScreen: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-white/80">
-                    Trang chủ Nhóm gác
-                  </span>
+                  <h1 className="text-base font-black truncate">{authUser.fullName}</h1>
                   {isTestSandbox && (
                     <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black uppercase">
                       TEST
                     </span>
                   )}
                 </div>
-                <h1 className="text-base font-black truncate">{authUser.fullName}</h1>
                 <p className="text-[11px] text-white/85 truncate">{authUser.email}</p>
               </div>
             </div>
@@ -124,22 +137,22 @@ export const GroupHubScreen: React.FC = () => {
           </div>
 
           {/* Personal Account Code Pill */}
-          <div className="bg-black/15 border border-white/20 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[10px] font-bold text-white/80">
-                Mã định danh cá nhân (gửi cho Quản trị viên để được mời vào nhóm)
-              </div>
-              <div className="text-sm font-black tracking-widest mt-0.5">
+          <div className="bg-black/15 border border-white/20 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[11px] font-semibold text-white/80 shrink-0">
+                Mã cá nhân:
+              </span>
+              <span className="text-xs font-black tracking-widest truncate">
                 {authUser.accountCode}
-              </div>
+              </span>
             </div>
             <button
               type="button"
               onClick={() => void handleCopyAccountCode()}
-              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white text-slate-900 text-xs font-extrabold hover:bg-slate-100"
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-slate-900 text-[11px] font-extrabold hover:bg-slate-100"
             >
-              <Copy className="w-3.5 h-3.5 text-[#10B981]" />
-              <span>Chép mã</span>
+              <Copy className="w-3 h-3 text-[#10B981]" />
+              <span>Chép</span>
             </button>
           </div>
         </div>
@@ -151,7 +164,7 @@ export const GroupHubScreen: React.FC = () => {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
                   <Mail className="w-4 h-4 text-[#10B981]" />
-                  <span>Lời mời tham gia nhóm gác ({pendingInvitations.length})</span>
+                  <span>Lời mời ({pendingInvitations.length})</span>
                 </div>
                 <button
                   type="button"
@@ -166,17 +179,17 @@ export const GroupHubScreen: React.FC = () => {
               {pendingInvitations.map((inv) => (
                 <div
                   key={inv.id}
-                  className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/70 p-3.5 shadow-xs space-y-2.5"
+                  className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/70 p-3 shadow-xs flex items-center justify-between gap-2"
                 >
-                  <div>
-                    <div className="text-sm font-black text-emerald-950">
+                  <div className="min-w-0">
+                    <div className="text-sm font-black text-emerald-950 truncate">
                       {inv.unitName}
                     </div>
-                    <div className="text-[11px] text-emerald-800">
-                      <strong>{inv.invitedByName}</strong> đã mời bạn tham gia nhóm gác này
+                    <div className="text-[11px] text-emerald-800 truncate">
+                      Mời bởi {inv.invitedByName}
                     </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex gap-1.5 shrink-0">
                     <button
                       type="button"
                       disabled={busy}
@@ -188,16 +201,16 @@ export const GroupHubScreen: React.FC = () => {
                           setBusy(false);
                         }
                       }}
-                      className="flex-1 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center justify-center gap-1"
+                      className="px-3 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center gap-1"
                     >
                       <Check className="w-3.5 h-3.5" />
-                      <span>Tham gia ngay</span>
+                      <span>Tham gia</span>
                     </button>
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void declineInvitation(inv.id)}
-                      className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50"
+                      className="px-2.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-600 text-xs font-bold"
                     >
                       Từ chối
                     </button>
@@ -207,12 +220,12 @@ export const GroupHubScreen: React.FC = () => {
             </div>
           )}
 
-          {/* 2. Joined / Owned Guard Groups */}
-          <div className="space-y-2.5">
+          {/* 2. Guard Groups List */}
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
                 <Building2 className="w-4 h-4 text-[#FF1744]" />
-                <span>Nhóm gác của bạn ({visibleUnits.length})</span>
+                <span>Nhóm gác ({visibleUnits.length})</span>
               </div>
               {pendingInvitations.length === 0 && (
                 <button
@@ -221,21 +234,14 @@ export const GroupHubScreen: React.FC = () => {
                   className="text-[11px] font-bold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  Kiểm tra lời mời
+                  Làm mới
                 </button>
               )}
             </div>
 
             {visibleUnits.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-5 text-center space-y-1.5">
-                <div className="text-sm font-bold text-slate-700">
-                  Bạn chưa có nhóm gác nào đang hiển thị
-                </div>
-                <p className="text-xs text-slate-500">
-                  Hãy tạo nhóm gác mới bên dưới (làm Quản trị viên), hoặc gửi Mã định danh{' '}
-                  <strong className="text-slate-800">{authUser.accountCode}</strong> / Gmail cho
-                  Quản trị viên nhóm để được mời vào nhóm.
-                </p>
+              <div className="bg-white rounded-2xl border border-dashed border-slate-300 py-5 px-4 text-center text-xs font-semibold text-slate-500">
+                Chưa có nhóm gác nào
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -244,7 +250,7 @@ export const GroupHubScreen: React.FC = () => {
                   return (
                     <div
                       key={u.unitId}
-                      className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-3"
+                      className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-2.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -270,16 +276,16 @@ export const GroupHubScreen: React.FC = () => {
                             {u.isGuest ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-bold">
                                 <UserX className="w-3 h-3" />
-                                Chế độ Khách
+                                Khách
                               </span>
                             ) : u.linkedPersonName ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 text-[10px] font-bold">
                                 <UserCheck className="w-3 h-3" />
-                                Quân số: {u.linkedPersonName}
+                                {u.linkedPersonName}
                               </span>
                             ) : (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 text-[10px] font-bold">
-                                Chưa chọn tên trong danh sách
+                                Chưa chọn tên
                               </span>
                             )}
                           </div>
@@ -289,7 +295,7 @@ export const GroupHubScreen: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => void toggleHideUnit(u.unitId, true)}
-                            title="Ẩn nhóm khỏi trang chủ"
+                            title="Ẩn nhóm"
                             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                           >
                             <EyeOff className="w-4 h-4" />
@@ -299,15 +305,14 @@ export const GroupHubScreen: React.FC = () => {
                               type="button"
                               onClick={() =>
                                 openConfirm({
-                                  title: `Xóa nhóm gác "${u.unitName}"`,
-                                  message:
-                                    'Toàn bộ lịch gác, quân số và thành viên của nhóm này sẽ bị xóa vĩnh viễn!',
+                                  title: `Xóa nhóm "${u.unitName}"`,
+                                  message: 'Toàn bộ lịch và thành viên nhóm sẽ bị xóa.',
                                   confirmLabel: 'Xóa nhóm',
                                   tone: 'danger',
                                   onConfirm: () => void deleteUnitById(u.unitId),
                                 })
                               }
-                              title="Xóa nhóm gác"
+                              title="Xóa nhóm"
                               className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -321,7 +326,7 @@ export const GroupHubScreen: React.FC = () => {
                         onClick={() => void enterUnit(u.unitId)}
                         className="w-full py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
                       >
-                        <span>Vào xem lịch gác</span>
+                        <span>Vào xem lịch</span>
                         <ArrowRight className="w-4 h-4" />
                       </button>
                     </div>
@@ -331,53 +336,85 @@ export const GroupHubScreen: React.FC = () => {
             )}
           </div>
 
-          {/* 3. Create New Guard Group */}
-          <form
-            onSubmit={handleCreate}
-            className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#FF1744]/10 text-[#FF1744] flex items-center justify-center shrink-0">
-                <Building2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-extrabold text-slate-900">
-                  Tạo nhóm gác mới (làm Quản trị viên)
-                </h2>
-                <p className="text-[11px] text-slate-500">
-                  Cắt gác, lập danh sách quân số rồi mời thành viên qua Gmail hoặc mã định danh
-                </p>
-              </div>
+          {/* 3. Create or Join Card */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-3">
+            <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setActionTab('create')}
+                className={`py-2 rounded-[10px] text-xs font-extrabold transition-all ${
+                  actionTab === 'create'
+                    ? 'bg-white text-[#111318] shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Tạo nhóm
+              </button>
+              <button
+                type="button"
+                onClick={() => setActionTab('join')}
+                className={`py-2 rounded-[10px] text-xs font-extrabold transition-all ${
+                  actionTab === 'join'
+                    ? 'bg-white text-[#111318] shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Tham gia
+              </button>
             </div>
 
-            <input
-              type="text"
-              required
-              placeholder="Tên nhóm gác (vd: Trạm K5, Đại đội 1...)"
-              value={unitName}
-              onChange={(e) => setUnitName(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744]"
-            />
+            {actionTab === 'create' ? (
+              <form onSubmit={handleCreate} className="space-y-2.5">
+                <input
+                  type="text"
+                  required
+                  placeholder="Tên nhóm gác..."
+                  value={unitName}
+                  onChange={(e) => setUnitName(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744]"
+                />
 
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={useSampleData}
-                onChange={(e) => setUseSampleData(e.target.checked)}
-                className="w-4 h-4 accent-[#FF1744]"
-              />
-              <span>Nạp sẵn dữ liệu mẫu 2026 để dùng thử / kế thừa</span>
-            </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useSampleData}
+                    onChange={(e) => setUseSampleData(e.target.checked)}
+                    className="w-4 h-4 accent-[#FF1744]"
+                  />
+                  <span>Nạp dữ liệu mẫu 2026</span>
+                </label>
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full py-2.5 rounded-xl bg-[#FF1744] hover:bg-[#D5002F] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>Tạo nhóm gác</span>
-            </button>
-          </form>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-2.5 rounded-xl bg-[#FF1744] hover:bg-[#D5002F] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>Tạo nhóm</span>
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleJoin} className="space-y-2.5">
+                <input
+                  type="text"
+                  required
+                  placeholder="Mã nhóm (vd: GAC-XXXX)"
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-extrabold tracking-widest uppercase outline-none focus:ring-2 focus:ring-[#10B981]"
+                />
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                >
+                  <KeyRound className="w-4 h-4" />
+                  <span>Tham gia nhóm</span>
+                </button>
+              </form>
+            )}
+          </div>
 
           {/* 4. Hidden Groups Section */}
           {hiddenUnits.length > 0 && (
@@ -389,7 +426,7 @@ export const GroupHubScreen: React.FC = () => {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <EyeOff className="w-3.5 h-3.5 text-slate-400" />
-                  Nhóm gác đã ẩn ({hiddenUnits.length})
+                  Nhóm đã ẩn ({hiddenUnits.length})
                 </span>
                 {showHidden ? (
                   <ChevronUp className="w-4 h-4 text-slate-400" />
@@ -405,14 +442,9 @@ export const GroupHubScreen: React.FC = () => {
                       key={u.unitId}
                       className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
                     >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-800 truncate">
-                          {u.unitName}
-                        </div>
-                        <div className="text-[10px] text-slate-500">
-                          {u.role === 'admin' ? 'Quản trị viên' : 'Thành viên'}
-                        </div>
-                      </div>
+                      <span className="text-xs font-bold text-slate-800 truncate">
+                        {u.unitName}
+                      </span>
                       <button
                         type="button"
                         onClick={() => void toggleHideUnit(u.unitId, false)}
