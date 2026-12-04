@@ -27,6 +27,7 @@ import { authService } from '../../services/auth.service';
 import { useDutyStore } from '../../store/useDutyStore';
 import { AuthProviderId } from '../../types/duty.types';
 import { BottomSheet } from '../common/BottomSheet';
+import { VirtualAvatar } from '../common/VirtualAvatar';
 
 export const AccountAndUnitsSheet: React.FC = () => {
   const activeModal = useDutyStore((s) => s.activeModal);
@@ -134,8 +135,6 @@ export const AccountAndUnitsSheet: React.FC = () => {
     { id: 'google', label: 'Google', colorClass: 'bg-rose-500 text-white' },
   ];
 
-  const userInitial = authUser.fullName.trim().charAt(0).toUpperCase() || 'G';
-
   return (
     <BottomSheet
       open={activeModal === 'accountUnits'}
@@ -147,17 +146,11 @@ export const AccountAndUnitsSheet: React.FC = () => {
         {/* 1. Account, Account Code & Email/Google Linking */}
         <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
           <div className="flex items-center gap-3 min-w-0">
-            {authUser.avatarUrl ? (
-              <img
-                src={authUser.avatarUrl}
-                alt={authUser.fullName}
-                className="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-xs shrink-0"
-              />
-            ) : (
-              <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-800 font-black text-sm flex items-center justify-center ring-2 ring-white shrink-0">
-                {userInitial}
-              </div>
-            )}
+            <VirtualAvatar
+              seed={authUser.id || authUser.accountCode}
+              alt={authUser.fullName}
+              className="w-10 h-10 ring-2 ring-white shadow-xs shrink-0"
+            />
             <div className="min-w-0 flex-1">
               {editingName ? (
                 <div className="flex items-center gap-1.5">

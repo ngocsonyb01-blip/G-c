@@ -16,6 +16,7 @@ import {
   User,
 } from 'lucide-react';
 import { BottomSheet } from '../components/common/BottomSheet';
+import { VirtualAvatar } from '../components/common/VirtualAvatar';
 import { Toast } from '../components/layout/Toast';
 import { authService } from '../services/auth.service';
 import { useDutyStore } from '../store/useDutyStore';
@@ -120,13 +121,11 @@ export const GroupHubScreen: React.FC = () => {
         <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-full overflow-hidden ring-2 ring-slate-100 bg-slate-100 shrink-0">
-                <img
-                  src={authUser.avatarUrl || './app-icon.jpg'}
-                  alt={authUser.fullName}
-                  className="w-full h-full object-cover"
-                />
-              </div>
+              <VirtualAvatar
+                seed={authUser.id || authUser.accountCode}
+                alt={authUser.fullName}
+                className="w-10 h-10 ring-2 ring-slate-100 shrink-0"
+              />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <h1 className="text-sm font-black text-slate-900 truncate">

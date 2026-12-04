@@ -180,7 +180,7 @@ function mapSupabaseUserBase(user: User): AuthUserProfile {
     fullName,
     linkedProviders: list,
     providerEmails,
-    avatarUrl: meta.avatar_url || meta.picture,
+    avatarUrl: undefined,
     isAnonymous: isAnon,
   };
 }
