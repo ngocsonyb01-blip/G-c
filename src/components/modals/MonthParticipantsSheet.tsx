@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronUp } from 'lucide-react';
+import { CalendarDays, X } from 'lucide-react';
 import { formatShortVNDate, getDayInfo } from '../../domain/date.utils';
 import { computeMonthExpectedByPerson } from '../../domain/scheduler.engine';
 import { getPersonName } from '../../domain/shift.utils';
@@ -36,7 +36,8 @@ export const MonthParticipantsSheet: React.FC = () => {
 
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, string[]>>({});
-  const [expandedPerson, setExpandedPerson] = useState<string | null>(null);
+  const [editingPerson, setEditingPerson] = useState<string | null>(null);
+  const [draftDates, setDraftDates] = useState<string[]>([]);
 
   const allDates = useMemo(() => sheet?.days.map((d) => d.date) || [], [sheet]);
 
@@ -58,7 +59,8 @@ export const MonthParticipantsSheet: React.FC = () => {
       });
     }
     setAvailabilityMap(nextAvail);
-    setExpandedPerson(null);
+    setEditingPerson(null);
+    setDraftDates([]);
   }, [activeModal, sheet, guardedInMonth, activePersonnel, allDates]);
 
   const expectedMap = useMemo(() => {
@@ -98,14 +100,28 @@ export const MonthParticipantsSheet: React.FC = () => {
     });
   };
 
-  const togglePersonDate = (name: string, dateIso: string) => {
-    const current = getPersonDates(name);
-    const exists = current.includes(dateIso);
-    const nextDates = exists
-      ? current.filter((d) => d !== dateIso)
-      : allDates.filter((d) => d === dateIso || current.includes(d));
-    setPersonDates(name, nextDates);
+  const openPersonDateModal = (name: string) => {
+    setEditingPerson(name);
+    setDraftDates([...getPersonDates(name)]);
   };
+
+  const toggleDraftDate = (dateIso: string) => {
+    setDraftDates((prev) =>
+      prev.includes(dateIso)
+        ? prev.filter((d) => d !== dateIso)
+        : allDates.filter((d) => d === dateIso || prev.includes(d))
+    );
+  };
+
+  const confirmDraftDates = () => {
+    if (!editingPerson) return;
+    setPersonDates(editingPerson, draftDates);
+    setEditingPerson(null);
+  };
+
+  const editingPersonInfo = editingPerson
+    ? activePersonnel.find((p) => p.name === editingPerson)
+    : undefined;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,12 +139,16 @@ export const MonthParticipantsSheet: React.FC = () => {
   };
 
   return (
-    <BottomSheet
-      open={activeModal === 'monthParticipants'}
-      onClose={closeModal}
-      title={`Quân số & Ngày trực ${sheet.name}`}
-      subtitle="Chọn người tham gia & số ngày có mặt (chỉ Admin 0)"
-    >
+    <>
+      <BottomSheet
+        open={activeModal === 'monthParticipants'}
+        onClose={() => {
+          setEditingPerson(null);
+          closeModal();
+        }}
+        title={`Quân số & Ngày trực ${sheet.name}`}
+        subtitle="Chọn người tham gia & số ngày có mặt (chỉ Admin 0)"
+      >
       <form onSubmit={handleSave} className="p-4 space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-extrabold text-slate-800">
@@ -170,7 +190,6 @@ export const MonthParticipantsSheet: React.FC = () => {
             const hasFull = p.fullName && p.fullName !== p.name;
             const personDates = getPersonDates(p.name);
             const isPartial = checked && personDates.length < allDates.length;
-            const isExpanded = expandedPerson === p.name;
             const estShifts = checked ? expectedMap[p.name] : undefined;
 
             return (
@@ -211,13 +230,11 @@ export const MonthParticipantsSheet: React.FC = () => {
                   {checked && allDates.length > 0 && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setExpandedPerson(isExpanded ? null : p.name)
-                      }
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border shrink-0 transition-colors ${
+                      onClick={() => openPersonDateModal(p.name)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold border shrink-0 transition-colors ${
                         isPartial
-                          ? 'bg-amber-100 text-amber-900 border-amber-300'
-                          : 'bg-white text-emerald-800 border-emerald-200'
+                          ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200/70'
+                          : 'bg-white text-emerald-800 border-emerald-200 hover:bg-emerald-50'
                       }`}
                     >
                       <CalendarDays className="w-3 h-3" />
@@ -227,77 +244,9 @@ export const MonthParticipantsSheet: React.FC = () => {
                           ? ` • ~${Math.round(estShifts * 10) / 10} ca`
                           : ''}
                       </span>
-                      {isExpanded ? (
-                        <ChevronUp className="w-3 h-3" />
-                      ) : (
-                        <ChevronDown className="w-3 h-3" />
-                      )}
                     </button>
                   )}
                 </div>
-
-                {checked && isExpanded && allDates.length > 0 && (
-                  <div className="px-2.5 pb-2.5 pt-1 border-t border-black/5 space-y-2">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] font-semibold text-slate-600">
-                        Chạm ngày có mặt gác:
-                      </span>
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setPersonDates(p.name, allDates)}
-                          className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700"
-                        >
-                          Đủ
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPersonDates(
-                              p.name,
-                              allDates.slice(0, Math.ceil(allDates.length / 2))
-                            )
-                          }
-                          className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700"
-                        >
-                          Nửa đầu
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPersonDates(
-                              p.name,
-                              allDates.slice(Math.floor(allDates.length / 2))
-                            )
-                          }
-                          className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700"
-                        >
-                          Nửa cuối
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      {allDates.map((iso) => {
-                        const active = personDates.includes(iso);
-                        const dInfo = getDayInfo(iso);
-                        return (
-                          <button
-                            key={iso}
-                            type="button"
-                            onClick={() => togglePersonDate(p.name, iso)}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                              active
-                                ? 'bg-[#10B981] text-white border-[#10B981]'
-                                : 'bg-white text-slate-400 border-slate-200 line-through'
-                            }`}
-                          >
-                            {dInfo.short} {formatShortVNDate(iso)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
             );
           })}
@@ -323,6 +272,115 @@ export const MonthParticipantsSheet: React.FC = () => {
           </button>
         </div>
       </form>
-    </BottomSheet>
+      </BottomSheet>
+
+      {activeModal === 'monthParticipants' && editingPerson && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setEditingPerson(null)}
+        >
+          <div
+            className="w-full max-w-[360px] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-[#10B981] text-white flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase text-emerald-100">
+                  Ngày trực của
+                </div>
+                <div className="text-sm font-black truncate">
+                  {editingPersonInfo?.fullName || editingPerson}
+                  {editingPersonInfo?.fullName &&
+                  editingPersonInfo.fullName !== editingPerson
+                    ? ` (${editingPerson})`
+                    : ''}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPerson(null)}
+                aria-label="Đóng"
+                className="p-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700">
+                  Có mặt: {draftDates.length}/{allDates.length} đêm
+                </span>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setDraftDates(allDates)}
+                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
+                  >
+                    Đủ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftDates(allDates.slice(0, Math.ceil(allDates.length / 2)))
+                    }
+                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
+                  >
+                    Nửa đầu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftDates(allDates.slice(Math.floor(allDates.length / 2)))
+                    }
+                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
+                  >
+                    Nửa cuối
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 max-h-[40vh] overflow-y-auto py-0.5">
+                {allDates.map((iso) => {
+                  const active = draftDates.includes(iso);
+                  const dInfo = getDayInfo(iso);
+                  return (
+                    <button
+                      key={iso}
+                      type="button"
+                      onClick={() => toggleDraftDate(iso)}
+                      className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        active
+                          ? 'bg-[#10B981] text-white border-[#10B981] shadow-xs'
+                          : 'bg-slate-50 text-slate-400 border-slate-200 line-through'
+                      }`}
+                    >
+                      {dInfo.short} {formatShortVNDate(iso)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setEditingPerson(null)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmDraftDates}
+                  className="flex-1 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold"
+                >
+                  OK
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 };
