@@ -234,6 +234,9 @@ export function translateAuthError(raw?: string): string {
   if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
     return 'Nhà cung cấp đăng nhập này chưa được bật trên máy chủ Supabase!';
   }
+  if (lower.includes('anonymous_provider_disabled') || lower.includes('anonymous sign-ins are disabled')) {
+    return 'Đăng nhập bằng mã cấp hiện chưa được bật trên máy chủ.';
+  }
   if (lower.includes('access_denied')) {
     return 'Bạn đã hủy cấp quyền đăng nhập.';
   }
@@ -755,6 +758,43 @@ export const authService = {
     }
     const profile = await this.getSessionProfile();
     return { ok: true, profile };
+  },
+
+  async signInAnonymously(displayName?: string): Promise<AuthUserProfile> {
+    const cleanName = displayName?.trim() || 'Thành viên xem lịch';
+    if (IS_TEST_MODE) {
+      const accounts = loadTestAccounts();
+      const newAcc: StoredTestAccount = {
+        id: `usr_${Math.random().toString(36).slice(2, 10)}`,
+        accountCode: generateAccountCode(),
+        email: '',
+        password: '',
+        fullName: cleanName,
+        linkedProviders: [],
+      };
+      accounts.push(newAcc);
+      saveTestAccounts(accounts);
+      saveTestSessionUserId(newAcc.id);
+      const profile = toProfileFromTest(newAcc);
+      notifyTestListeners(profile);
+      return profile;
+    }
+
+    const { data, error } = await supabase.auth.signInAnonymously({
+      options: {
+        data: {
+          full_name: cleanName,
+        },
+      },
+    });
+    if (error || !data.user) {
+      throw new Error(translateAuthError(error?.message || 'Không thể tạo phiên đăng nhập bằng mã.'));
+    }
+    const profile = await resolveSupabaseProfile(data.user);
+    if (!profile) {
+      throw new Error('Không thể khởi tạo phiên đăng nhập bằng mã.');
+    }
+    return profile;
   },
 
   async signOut(): Promise<void> {

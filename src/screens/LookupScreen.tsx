@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pencil, Plus } from 'lucide-react';
+import { Check, Copy, KeyRound, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { BottomSheet } from '../components/common/BottomSheet';
 import { SHIFTS } from '../data/constants';
 import {
@@ -13,17 +13,42 @@ export const LookupScreen: React.FC = () => {
   const sheets = useDutyStore((s) => s.sheets);
   const personnel = useDutyStore((s) => s.personnel);
   const isAdmin = useDutyStore((s) => s.isAdmin);
+  const activeUnitId = useDutyStore((s) => s.activeUnitId);
+  const unitAccessCodes = useDutyStore((s) => s.unitAccessCodes);
   const lookupPerson = useDutyStore((s) => s.lookupPerson);
   const setLookupPerson = useDutyStore((s) => s.setLookupPerson);
   const addNewPerson = useDutyStore((s) => s.addNewPerson);
   const updatePersonInfo = useDutyStore((s) => s.updatePersonInfo);
   const togglePersonActive = useDutyStore((s) => s.togglePersonActive);
+  const issuePersonAccessCode = useDutyStore((s) => s.issuePersonAccessCode);
+  const issueAllPersonnelAccessCodes = useDutyStore(
+    (s) => s.issueAllPersonnelAccessCodes
+  );
+  const revokePersonAccessCode = useDutyStore((s) => s.revokePersonAccessCode);
+  const showToast = useDutyStore((s) => s.showToast);
 
   const codeMap = useMemo(() => getPersonnelLoginCodeMap(personnel), [personnel]);
+  const accessCodeMap = useMemo(
+    () => new Map(unitAccessCodes.map((c) => [c.personName, c])),
+    [unitAccessCodes]
+  );
 
   const [newFullName, setNewFullName] = useState('');
   const [newShortName, setNewShortName] = useState('');
   const [newShortManual, setNewShortManual] = useState(false);
+  const [copiedPerson, setCopiedPerson] = useState<string | null>(null);
+  const [issuingAll, setIssuingAll] = useState(false);
+
+  const handleCopyAccessCode = (personName: string, code: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(code);
+    }
+    setCopiedPerson(personName);
+    showToast(`Đã chép mã của ${personName}: ${code}`, 'success');
+    setTimeout(() => {
+      setCopiedPerson((cur) => (cur === personName ? null : cur));
+    }, 1800);
+  };
 
   // BottomSheet xem chi tiết thống kê cá nhân khi bấm vào dòng
   const [showStatsSheet, setShowStatsSheet] = useState(false);
@@ -74,10 +99,26 @@ export const LookupScreen: React.FC = () => {
     <div className="p-4 space-y-4 screen-enter">
       {/* 2-Column Roster Table: Cột 1 = Tên, Cột 2 = Tên rút gọn */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="px-4 py-3 bg-[#10B981] text-white flex items-center justify-between">
+        <div className="px-4 py-3 bg-[#10B981] text-white flex items-center justify-between gap-2">
           <h3 className="text-xs font-extrabold uppercase tracking-wider">
             Danh sách quân số ({personnel.length})
           </h3>
+          {isAdmin && activeUnitId && (
+            <button
+              type="button"
+              disabled={issuingAll}
+              onClick={() => {
+                setIssuingAll(true);
+                void issueAllPersonnelAccessCodes().finally(() => {
+                  setIssuingAll(false);
+                });
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white text-[#059669] hover:bg-emerald-50 text-[11px] font-extrabold shadow-xs transition-colors shrink-0 disabled:opacity-60"
+            >
+              <KeyRound className="w-3 h-3" />
+              <span>{issuingAll ? 'Đang cấp...' : 'Cấp mã tất cả'}</span>
+            </button>
+          )}
         </div>
 
         {isAdmin && (
@@ -128,11 +169,15 @@ export const LookupScreen: React.FC = () => {
           <table className="w-full text-xs border-collapse">
             <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-500 z-10">
               <tr>
-                <th className="pl-3 pr-1 py-2.5 text-center font-extrabold w-[44px]">
+                <th
+                  className={`pl-3 pr-1 py-2.5 text-center font-extrabold ${
+                    isAdmin && activeUnitId ? 'w-[100px]' : 'w-[44px]'
+                  }`}
+                >
                   Mã
                 </th>
                 <th className="px-2.5 py-2.5 text-left font-extrabold">Tên</th>
-                <th className="px-3 py-2.5 text-left font-extrabold w-[138px]">
+                <th className="px-3 py-2.5 text-left font-extrabold w-[124px]">
                   Tên rút gọn
                 </th>
               </tr>
@@ -160,15 +205,44 @@ export const LookupScreen: React.FC = () => {
                     }`}
                   >
                     <td className="pl-3 pr-1 py-2.5 text-center">
-                      <span
-                        className={`inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-lg text-[11px] font-black tabular-nums ${
-                          loginCode === 0
-                            ? 'bg-[#FF1744] text-white'
-                            : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {loginCode}
-                      </span>
+                      {isAdmin && activeUnitId && accessCodeMap.has(p.name) ? (
+                        (() => {
+                          const issued = accessCodeMap.get(p.name)!;
+                          const isCopied = copiedPerson === p.name;
+                          return (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCopyAccessCode(p.name, issued.code);
+                              }}
+                              title="Chạm để chép mã đăng nhập"
+                              className={`inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-lg text-[10px] font-mono font-extrabold whitespace-nowrap transition-colors ${
+                                isCopied
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                              }`}
+                            >
+                              <span>{issued.code}</span>
+                              {isCopied ? (
+                                <Check className="w-2.5 h-2.5 shrink-0" />
+                              ) : (
+                                <Copy className="w-2.5 h-2.5 shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })()
+                      ) : (
+                        <span
+                          className={`inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-lg text-[11px] font-black tabular-nums ${
+                            loginCode === 0
+                              ? 'bg-[#FF1744] text-white'
+                              : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {loginCode}
+                        </span>
+                      )}
                     </td>
                     <td className="px-2.5 py-2.5 font-semibold text-slate-800">
                       <span
@@ -369,6 +443,90 @@ export const LookupScreen: React.FC = () => {
                 ))}
               </div>
             </div>
+
+            {isAdmin && activeUnitId && (
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <KeyRound className="w-4 h-4 text-[#059669]" />
+                    <span className="text-xs font-extrabold text-slate-900">
+                      Mã đăng nhập (Chỉ xem)
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-semibold text-slate-500">
+                    Dùng được nhiều lần
+                  </span>
+                </div>
+
+                {accessCodeMap.has(result.stat.name) ? (
+                  (() => {
+                    const issued = accessCodeMap.get(result.stat!.name)!;
+                    const isCopied = copiedPerson === result.stat!.name;
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2 bg-white border border-emerald-200 rounded-xl px-3 py-2">
+                          <span className="text-base font-mono font-black tracking-wider text-emerald-700">
+                            {issued.code}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyAccessCode(result.stat!.name, issued.code)
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#10B981] hover:bg-[#059669] text-white text-[11px] font-bold transition-colors"
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Đã chép</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Chép mã</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void issuePersonAccessCode(result.stat!.name, true)
+                            }
+                            className="flex-1 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Đổi mã</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void revokePersonAccessCode(result.stat!.name)
+                            }
+                            className="flex-1 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[#FF1744] text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Thu hồi</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void issuePersonAccessCode(result.stat!.name, false)
+                    }
+                    className="w-full py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Cấp mã cho {result.stat.name}</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             <button
               type="button"

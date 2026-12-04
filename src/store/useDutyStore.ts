@@ -37,6 +37,7 @@ import {
   SortByOption,
   ToastMessage,
   ToastType,
+  UnitAccessCode,
   UnitInvitation,
   UnitMemberRecord,
   UnitMembership,
@@ -103,6 +104,7 @@ interface DutyStoreState extends AppState {
   authLoading: boolean;
   units: UnitMembership[];
   unitMembers: UnitMemberRecord[];
+  unitAccessCodes: UnitAccessCode[];
   pendingInvitations: UnitInvitation[];
   unitPendingInvitations: UnitInvitation[];
   activeUnitId: string | null;
@@ -133,6 +135,7 @@ interface DutyStoreState extends AppState {
     hintEmail?: string,
     hintName?: string
   ) => Promise<boolean>;
+  loginWithAccessCode: (accessCode: string) => Promise<boolean>;
   linkOAuthProvider: (
     provider: 'google' | 'facebook',
     hintEmail?: string
@@ -164,6 +167,10 @@ interface DutyStoreState extends AppState {
   deleteUnitById: (unitId: string) => Promise<boolean>;
   loadActiveUnitMembers: () => Promise<void>;
   loadActiveUnitPendingInvitations: () => Promise<void>;
+  loadActiveUnitAccessCodes: () => Promise<void>;
+  issuePersonAccessCode: (personName: string, rotate?: boolean) => Promise<UnitAccessCode | null>;
+  issueAllPersonnelAccessCodes: () => Promise<number>;
+  revokePersonAccessCode: (personName: string) => Promise<boolean>;
   renameActiveUnit: (newName: string) => Promise<boolean>;
   regenerateActiveUnitInviteCode: () => Promise<boolean>;
   updateUnitMemberRole: (targetUserId: string, role: UnitRole) => Promise<boolean>;
@@ -412,6 +419,8 @@ function buildInitialUnitState(
   };
 }
 
+let activeRedeemInProgress = false;
+
 function applyActiveUnitSubscription(
   unit: UnitMembership,
   authUser: AuthUserProfile,
@@ -446,6 +455,7 @@ function applyActiveUnitSubscription(
     activeUnitId: unit.unitId,
     activeTab: 'menu',
     unitMembers: [],
+    unitAccessCodes: [],
     unitPendingInvitations: [],
     isAdmin: isUnitAdmin,
     quickEditMode: false,
@@ -475,6 +485,7 @@ function applyActiveUnitSubscription(
   void useDutyStore.getState().loadActiveUnitMembers();
   if (isUnitAdmin) {
     void useDutyStore.getState().loadActiveUnitPendingInvitations();
+    void useDutyStore.getState().loadActiveUnitAccessCodes();
   }
 
   const applyRemoteUnitSnapshot = (remote: AppState) => {
@@ -632,6 +643,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
   authLoading: true,
   units: [],
   unitMembers: [],
+  unitAccessCodes: [],
   pendingInvitations: [],
   unitPendingInvitations: [],
   activeUnitId: null,
@@ -970,6 +982,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     let receivedAuthEvent = false;
 
     const hydrateForProfile = async (profile: AuthUserProfile | null) => {
+      if (activeRedeemInProgress) return;
       const seq = ++hydrateSeq;
 
       if (!profile) {
@@ -983,6 +996,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
           authLoading: false,
           units: [],
           unitMembers: [],
+          unitAccessCodes: [],
           pendingInvitations: [],
           unitPendingInvitations: [],
           activeUnitId: null,
@@ -1030,7 +1044,13 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
           ),
         }),
       ]);
-      if (seq !== hydrateSeq) return;
+      if (seq !== hydrateSeq || activeRedeemInProgress) return;
+      const latestState = get();
+      if (latestState.activeUnitId && latestState.authUser?.id === profile.id) {
+        hydratedUserId = profile.id;
+        set({ authLoading: false });
+        return;
+      }
 
       hydratedUserId = profile.id;
 
@@ -1044,6 +1064,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
         units: userUnits,
         pendingInvitations: pending,
         unitMembers: [],
+        unitAccessCodes: [],
         unitPendingInvitations: [],
         activeUnitId: null,
         isAdmin: false,
@@ -1197,6 +1218,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       authUser: null,
       units: [],
       unitMembers: [],
+      unitAccessCodes: [],
       pendingInvitations: [],
       unitPendingInvitations: [],
       activeUnitId: null,
@@ -1207,6 +1229,75 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       activeModal: null,
     });
     get().showToast('Đã đăng xuất tài khoản', 'info');
+  },
+
+  loginWithAccessCode: async (rawCode) => {
+    const clean = rawCode.trim();
+    if (!clean) {
+      get().showToast('Vui lòng nhập mã đăng nhập!', 'error');
+      return false;
+    }
+
+    activeRedeemInProgress = true;
+    const prevUser = get().authUser;
+    let user = prevUser;
+    let createdAnonSession = false;
+    set({ authLoading: true });
+
+    try {
+      if (!user) {
+        user = await authService.signInAnonymously();
+        createdAnonSession = true;
+      }
+      const membership = await unitService.redeemUnitAccessCode(clean, user.id);
+      const [userUnits, loadedState] = await Promise.all([
+        unitService.listUserUnits(user.id),
+        unitService.loadUnitState(membership.unitId),
+      ]);
+      const finalUnits = userUnits.some((u) => u.unitId === membership.unitId)
+        ? userUnits
+        : [membership, ...userUnits];
+      set({
+        authUser: user,
+        units: finalUnits,
+        pendingInvitations: [],
+        authLoading: false,
+      });
+      const safeState =
+        loadedState || buildInitialUnitState(false, user.fullName);
+      applyActiveUnitSubscription(membership, user, safeState);
+      set({ activeModal: null });
+      get().showToast(
+        `Đã đăng nhập xem lịch "${membership.unitName}" (${membership.linkedPersonName || user.fullName})`,
+        'success'
+      );
+      return true;
+    } catch (err) {
+      if (createdAnonSession) {
+        await authService.signOut();
+        set({
+          authUser: null,
+          units: [],
+          unitMembers: [],
+          unitAccessCodes: [],
+          pendingInvitations: [],
+          unitPendingInvitations: [],
+          activeUnitId: null,
+          isAdmin: false,
+          currentUser: null,
+          authLoading: false,
+        });
+      } else {
+        set({ authLoading: false });
+      }
+      get().showToast(
+        (err as Error).message || 'Mã đăng nhập không hợp lệ!',
+        'error'
+      );
+      return false;
+    } finally {
+      activeRedeemInProgress = false;
+    }
   },
 
   refreshGroupHub: async () => {
@@ -1303,6 +1394,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     set({
       activeUnitId: null,
       unitMembers: [],
+      unitAccessCodes: [],
       unitPendingInvitations: [],
       isAdmin: false,
       currentUser: null,
@@ -1599,6 +1691,129 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     }
   },
 
+  loadActiveUnitAccessCodes: async () => {
+    const s = get();
+    if (!s.activeUnitId || !s.isAdmin || !s.authUser) return;
+    try {
+      const codes = await unitService.listUnitAccessCodes(
+        s.activeUnitId,
+        s.authUser.id
+      );
+      if (get().activeUnitId === s.activeUnitId) {
+        set({ unitAccessCodes: codes });
+      }
+    } catch {
+      // Ignore read errors
+    }
+  },
+
+  issuePersonAccessCode: async (personName, rotate = false) => {
+    const s = get();
+    if (!s.activeUnitId || !s.isAdmin || !s.authUser) return null;
+    try {
+      const created = await unitService.issueUnitAccessCode(
+        s.activeUnitId,
+        personName,
+        s.authUser.id,
+        rotate
+      );
+      set((cur) => {
+        const filtered = cur.unitAccessCodes.filter(
+          (c) => c.personName !== created.personName
+        );
+        return {
+          unitAccessCodes: [...filtered, created].sort((a, b) =>
+            a.personName.localeCompare(b.personName, 'vi')
+          ),
+        };
+      });
+      if (rotate) {
+        void get().loadActiveUnitMembers();
+      }
+      get().showToast(
+        rotate
+          ? `Đã đổi mã đăng nhập mới cho ${created.personName}: ${created.code}`
+          : `Đã cấp mã cho ${created.personName}: ${created.code}`,
+        'success'
+      );
+      return created;
+    } catch (err) {
+      get().showToast(
+        (err as Error).message || 'Không thể cấp mã đăng nhập',
+        'error'
+      );
+      return null;
+    }
+  },
+
+  issueAllPersonnelAccessCodes: async () => {
+    const s = get();
+    if (!s.activeUnitId || !s.isAdmin || !s.authUser) return 0;
+    const existingSet = new Set(s.unitAccessCodes.map((c) => c.personName));
+    const missing = s.personnel.filter((p) => !existingSet.has(p.name));
+    if (missing.length === 0) {
+      get().showToast('Tất cả quân nhân trong danh sách đã có mã đăng nhập.', 'info');
+      return 0;
+    }
+    try {
+      const createdList: UnitAccessCode[] = [];
+      for (const p of missing) {
+        const created = await unitService.issueUnitAccessCode(
+          s.activeUnitId,
+          p.name,
+          s.authUser.id,
+          false
+        );
+        createdList.push(created);
+      }
+      set((cur) => {
+        const mergedMap = new Map(cur.unitAccessCodes.map((c) => [c.personName, c]));
+        createdList.forEach((c) => mergedMap.set(c.personName, c));
+        return {
+          unitAccessCodes: Array.from(mergedMap.values()).sort((a, b) =>
+            a.personName.localeCompare(b.personName, 'vi')
+          ),
+        };
+      });
+      get().showToast(`Đã cấp mã đăng nhập cho ${createdList.length} quân nhân`, 'success');
+      return createdList.length;
+    } catch (err) {
+      get().showToast(
+        (err as Error).message || 'Không thể cấp mã hàng loạt',
+        'error'
+      );
+      return 0;
+    }
+  },
+
+  revokePersonAccessCode: async (personName) => {
+    const s = get();
+    if (!s.activeUnitId || !s.isAdmin || !s.authUser) return false;
+    try {
+      const removed = await unitService.revokeUnitAccessCode(
+        s.activeUnitId,
+        personName,
+        s.authUser.id
+      );
+      if (removed) {
+        set((cur) => ({
+          unitAccessCodes: cur.unitAccessCodes.filter(
+            (c) => c.personName !== personName
+          ),
+        }));
+        void get().loadActiveUnitMembers();
+        get().showToast(`Đã thu hồi mã đăng nhập của ${personName}`, 'info');
+      }
+      return removed;
+    } catch (err) {
+      get().showToast(
+        (err as Error).message || 'Không thể thu hồi mã đăng nhập',
+        'error'
+      );
+      return false;
+    }
+  },
+
   renameActiveUnit: async (newName) => {
     const s = get();
     if (!s.activeUnitId || !s.isAdmin) return false;
@@ -1703,6 +1918,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
           ? {
               activeUnitId: null,
               unitMembers: [],
+              unitAccessCodes: [],
               unitPendingInvitations: [],
               isAdmin: false,
               currentUser: null,
@@ -2307,7 +2523,20 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
               : m
           );
 
+    const nextAccessCodes =
+      newShort === oldShortName
+        ? s.unitAccessCodes
+        : s.unitAccessCodes.map((c) =>
+            c.personName === oldShortName ? { ...c, personName: newShort } : c
+          );
+
     if (newShort !== oldShortName && s.authUser && s.activeUnitId) {
+      void unitService.renameUnitAccessCodePerson(
+        s.activeUnitId,
+        oldShortName,
+        newShort,
+        s.authUser.id
+      );
       s.unitMembers.forEach((m) => {
         if (m.linkedPersonName === oldShortName) {
           void unitService.adminAssignMemberPerson(
@@ -2336,6 +2565,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       sheets: nextSheets,
       units: nextUnits,
       unitMembers: nextMembers,
+      unitAccessCodes: nextAccessCodes,
       lookupPerson: s.lookupPerson === oldShortName ? newShort : s.lookupPerson,
       currentUser:
         s.currentUser && s.currentUser.name === oldShortName

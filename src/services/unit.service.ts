@@ -1,6 +1,7 @@
 import { DEFAULT_ADMIN_PASS } from '../data/constants';
 import {
   AppState,
+  UnitAccessCode,
   UnitInvitation,
   UnitMemberRecord,
   UnitMembership,
@@ -15,6 +16,7 @@ const IS_TEST_MODE =
 const TEST_UNITS_KEY = 'gac_test_units_v1';
 const TEST_MEMBERS_KEY = 'gac_test_unit_members_v1';
 const TEST_INVITATIONS_KEY = 'gac_test_unit_invitations_v1';
+const TEST_ACCESS_CODES_KEY = 'gac_test_access_codes_v1';
 const TEST_UNIT_STATE_PREFIX = 'gac_test_unit_state_v1_';
 const UNIT_CACHE_PREFIX = 'gac_unit_cache_v1_';
 
@@ -36,6 +38,7 @@ interface StoredTestMember {
   accountCode?: string;
   isGuest?: boolean;
   isHidden?: boolean;
+  accessCode?: string;
   joinedAt?: string;
 }
 
@@ -108,6 +111,44 @@ function saveTestInvitations(invites: UnitInvitation[]): void {
   } catch {
     // Ignore storage errors
   }
+}
+
+function loadTestAccessCodes(): UnitAccessCode[] {
+  const ls = getStorage();
+  if (!ls) return [];
+  try {
+    const raw = ls.getItem(TEST_ACCESS_CODES_KEY);
+    return raw ? (JSON.parse(raw) as UnitAccessCode[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveTestAccessCodes(codes: UnitAccessCode[]): void {
+  const ls = getStorage();
+  if (!ls) return;
+  try {
+    ls.setItem(TEST_ACCESS_CODES_KEY, JSON.stringify(codes));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function generateAccessCode(): string {
+  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let suffix = '';
+  for (let i = 0; i < 6; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `MC-${suffix}`;
+}
+
+function normalizeAccessCode(raw: string): string {
+  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (cleaned.length === 6) {
+    return `MC${cleaned}`;
+  }
+  return cleaned;
 }
 
 function cacheUnitState(unitId: string, state: AppState): void {
@@ -896,6 +937,7 @@ export const unitService = {
       saveTestUnits(units.filter((u) => u.id !== unitId));
       saveTestMembers(members.filter((m) => m.unitId !== unitId));
       saveTestInvitations(loadTestInvitations().filter((i) => i.unitId !== unitId));
+      saveTestAccessCodes(loadTestAccessCodes().filter((c) => c.unitId !== unitId));
       const ls = getStorage();
       if (ls) {
         try {
@@ -1092,5 +1134,278 @@ export const unitService = {
     return () => {
       supabase.removeChannel(channel);
     };
+  },
+
+  async listUnitAccessCodes(
+    unitId: string,
+    requesterUserId?: string
+  ): Promise<UnitAccessCode[]> {
+    if (IS_TEST_MODE) {
+      if (requesterUserId) {
+        const caller = loadTestMembers().find(
+          (m) => m.unitId === unitId && m.userId === requesterUserId
+        );
+        if (!caller || caller.role !== 'admin') {
+          throw new Error('Chỉ Quản trị viên nhóm mới có quyền xem danh sách mã cấp!');
+        }
+      }
+      return loadTestAccessCodes()
+        .filter((c) => c.unitId === unitId)
+        .sort((a, b) => a.personName.localeCompare(b.personName, 'vi'));
+    }
+
+    const { data, error } = await supabase.rpc('list_unit_access_codes', {
+      p_unit_id: unitId,
+    });
+    if (error) {
+      throw new Error(error.message || 'Không thể tải danh sách mã đăng nhập');
+    }
+    return Array.isArray(data) ? (data as UnitAccessCode[]) : [];
+  },
+
+  async issueUnitAccessCode(
+    unitId: string,
+    personName: string,
+    requesterUserId: string,
+    rotate = false
+  ): Promise<UnitAccessCode> {
+    const cleanPerson = personName.trim();
+    if (!cleanPerson) {
+      throw new Error('Tên quân nhân không hợp lệ.');
+    }
+
+    if (IS_TEST_MODE) {
+      const members = loadTestMembers();
+      const caller = members.find(
+        (m) => m.unitId === unitId && m.userId === requesterUserId
+      );
+      if (!caller || caller.role !== 'admin') {
+        throw new Error('Chỉ Quản trị viên nhóm mới có quyền cấp mã đăng nhập!');
+      }
+
+      const codes = loadTestAccessCodes();
+      const existingIdx = codes.findIndex(
+        (c) => c.unitId === unitId && c.personName === cleanPerson
+      );
+      if (existingIdx >= 0 && !rotate) {
+        return codes[existingIdx];
+      }
+
+      const existingSet = new Set(codes.map((c) => normalizeAccessCode(c.code)));
+      let nextCode = generateAccessCode();
+      while (existingSet.has(normalizeAccessCode(nextCode))) {
+        nextCode = generateAccessCode();
+      }
+
+      const now = new Date().toISOString();
+      if (existingIdx >= 0 && rotate) {
+        const oldCode = codes[existingIdx].code;
+        saveTestMembers(
+          members.filter((m) => !(m.unitId === unitId && m.accessCode === oldCode))
+        );
+        const updated: UnitAccessCode = {
+          ...codes[existingIdx],
+          code: nextCode,
+          createdByUserId: requesterUserId,
+          updatedAt: now,
+        };
+        const nextCodes = [...codes];
+        nextCodes[existingIdx] = updated;
+        saveTestAccessCodes(nextCodes);
+        return updated;
+      }
+
+      const created: UnitAccessCode = {
+        id: `ac_${Math.random().toString(36).slice(2, 10)}`,
+        unitId,
+        personName: cleanPerson,
+        code: nextCode,
+        createdByUserId: requesterUserId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      saveTestAccessCodes([...codes, created]);
+      return created;
+    }
+
+    let lastError: string | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const candidateCode = generateAccessCode();
+      const { data, error } = await supabase.rpc('issue_unit_access_code', {
+        p_unit_id: unitId,
+        p_person_name: cleanPerson,
+        p_code: candidateCode,
+        p_rotate: rotate,
+      });
+      if (!error && data) {
+        return data as UnitAccessCode;
+      }
+      lastError = error?.message || 'Không thể cấp mã đăng nhập';
+      if (!lastError.toLowerCase().includes('duplicate')) {
+        break;
+      }
+    }
+    throw new Error(lastError || 'Không thể cấp mã đăng nhập');
+  },
+
+  async revokeUnitAccessCode(
+    unitId: string,
+    personName: string,
+    requesterUserId: string
+  ): Promise<boolean> {
+    const cleanPerson = personName.trim();
+    if (IS_TEST_MODE) {
+      const members = loadTestMembers();
+      const caller = members.find(
+        (m) => m.unitId === unitId && m.userId === requesterUserId
+      );
+      if (!caller || caller.role !== 'admin') {
+        throw new Error('Chỉ Quản trị viên nhóm mới có quyền thu hồi mã!');
+      }
+      const codes = loadTestAccessCodes();
+      const target = codes.find(
+        (c) => c.unitId === unitId && c.personName === cleanPerson
+      );
+      if (!target) return false;
+      saveTestAccessCodes(codes.filter((c) => c.id !== target.id));
+      saveTestMembers(
+        members.filter((m) => !(m.unitId === unitId && m.accessCode === target.code))
+      );
+      return true;
+    }
+
+    const { data, error } = await supabase.rpc('revoke_unit_access_code', {
+      p_unit_id: unitId,
+      p_person_name: cleanPerson,
+    });
+    if (error) {
+      throw new Error(error.message || 'Không thể thu hồi mã đăng nhập');
+    }
+    return Boolean(data);
+  },
+
+  async renameUnitAccessCodePerson(
+    unitId: string,
+    oldName: string,
+    newName: string,
+    requesterUserId?: string
+  ): Promise<void> {
+    const cleanOld = oldName.trim();
+    const cleanNew = newName.trim();
+    if (!cleanOld || !cleanNew || cleanOld === cleanNew) return;
+
+    if (IS_TEST_MODE) {
+      const members = loadTestMembers();
+      if (requesterUserId) {
+        const caller = members.find(
+          (m) => m.unitId === unitId && m.userId === requesterUserId
+        );
+        if (!caller || caller.role !== 'admin') return;
+      }
+      const now = new Date().toISOString();
+      const codes = loadTestAccessCodes();
+      saveTestAccessCodes(
+        codes.map((c) =>
+          c.unitId === unitId && c.personName === cleanOld
+            ? { ...c, personName: cleanNew, updatedAt: now }
+            : c
+        )
+      );
+      saveTestMembers(
+        members.map((m) =>
+          m.unitId === unitId && m.accessCode && m.linkedPersonName === cleanOld
+            ? { ...m, linkedPersonName: cleanNew, displayName: cleanNew }
+            : m
+        )
+      );
+      return;
+    }
+
+    const { error } = await supabase.rpc('rename_unit_access_code_person', {
+      p_unit_id: unitId,
+      p_old_name: cleanOld,
+      p_new_name: cleanNew,
+    });
+    if (error) {
+      throw new Error(error.message || 'Không thể đồng bộ tên cho mã đăng nhập');
+    }
+  },
+
+  async redeemUnitAccessCode(rawCode: string, userId: string): Promise<UnitMembership> {
+    const norm = normalizeAccessCode(rawCode);
+    if (!norm) {
+      throw new Error('Vui lòng nhập mã đăng nhập!');
+    }
+
+    if (IS_TEST_MODE) {
+      const codeRow = loadTestAccessCodes().find(
+        (c) => normalizeAccessCode(c.code) === norm
+      );
+      if (!codeRow) {
+        throw new Error('Mã đăng nhập không đúng hoặc đã bị thu hồi!');
+      }
+      const unit = loadTestUnits().find((u) => u.id === codeRow.unitId);
+      if (!unit) {
+        throw new Error('Nhóm gác không còn tồn tại!');
+      }
+      const members = loadTestMembers();
+      const existingIdx = members.findIndex(
+        (m) => m.unitId === unit.id && m.userId === userId
+      );
+      const now = new Date().toISOString();
+      let updatedMember: StoredTestMember;
+
+      if (existingIdx >= 0) {
+        const existing = members[existingIdx];
+        updatedMember = {
+          ...existing,
+          linkedPersonName: codeRow.personName,
+          displayName:
+            existing.role === 'admin'
+              ? existing.displayName || codeRow.personName
+              : codeRow.personName,
+          isGuest: false,
+          isHidden: false,
+          accessCode:
+            existing.role === 'admin' ? existing.accessCode : codeRow.code,
+        };
+        const nextMembers = [...members];
+        nextMembers[existingIdx] = updatedMember;
+        saveTestMembers(nextMembers);
+      } else {
+        updatedMember = {
+          unitId: unit.id,
+          userId,
+          role: 'member',
+          linkedPersonName: codeRow.personName,
+          displayName: codeRow.personName,
+          email: '',
+          isGuest: false,
+          isHidden: false,
+          accessCode: codeRow.code,
+          joinedAt: now,
+        };
+        saveTestMembers([...members, updatedMember]);
+      }
+
+      return {
+        unitId: unit.id,
+        unitName: unit.name,
+        inviteCode: unit.inviteCode,
+        role: updatedMember.role,
+        linkedPersonName: updatedMember.linkedPersonName,
+        isOwner: unit.ownerId === userId,
+        isGuest: false,
+        isHidden: false,
+      };
+    }
+
+    const { data, error } = await supabase.rpc('redeem_unit_access_code', {
+      p_code: rawCode.trim(),
+    });
+    if (error || !data) {
+      throw new Error(error?.message || 'Mã đăng nhập không đúng hoặc đã bị thu hồi.');
+    }
+    return data as UnitMembership;
   },
 };

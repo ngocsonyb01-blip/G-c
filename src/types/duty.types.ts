@@ -179,3 +179,13 @@ export interface UnitInvitation {
   status: 'pending' | 'accepted' | 'declined';
   createdAt: string;
 }
+
+export interface UnitAccessCode {
+  id: string;
+  unitId: string;
+  personName: string;
+  code: string;
+  createdByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+}

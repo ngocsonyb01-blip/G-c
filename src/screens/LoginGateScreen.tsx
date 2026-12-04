@@ -36,6 +36,7 @@ export const LoginGateScreen: React.FC = () => {
   const loginWithEmail = useDutyStore((s) => s.loginWithEmail);
   const registerWithEmail = useDutyStore((s) => s.registerWithEmail);
   const loginWithOAuth = useDutyStore((s) => s.loginWithOAuth);
+  const loginWithAccessCode = useDutyStore((s) => s.loginWithAccessCode);
   const requestPasswordReset = useDutyStore((s) => s.requestPasswordReset);
   const submitAdminLogin = useDutyStore((s) => s.submitAdminLogin);
 
@@ -113,16 +114,28 @@ export const LoginGateScreen: React.FC = () => {
     }
   };
 
-  const handleLegacySubmit = (e: React.FormEvent) => {
+  const handleLegacySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (legacyStep === 'code') {
-      if (code.trim() === '0') {
+      const trimmed = code.trim();
+      if (!trimmed) return;
+      if (trimmed === '0') {
         setSecret('');
         setLegacyStep('secret');
         return;
       }
-      const ok = submitAdminLogin(code);
-      if (ok) setCode('');
+      if (/^\d+$/.test(trimmed)) {
+        const ok = submitAdminLogin(trimmed);
+        if (ok) setCode('');
+        return;
+      }
+      setBusy(true);
+      try {
+        const ok = await loginWithAccessCode(trimmed);
+        if (ok) setCode('');
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     const ok = submitAdminLogin('0', secret);
@@ -395,9 +408,10 @@ export const LoginGateScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowLegacy((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs font-bold text-slate-400 hover:text-slate-600 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-700 transition-colors"
             >
-              <span>Đăng nhập bằng mã số cũ</span>
+              <KeyRound className="w-3.5 h-3.5 text-[#10B981]" />
+              <span>Đăng nhập bằng mã cấp</span>
               {showLegacy ? (
                 <ChevronUp className="w-3.5 h-3.5" />
               ) : (
@@ -407,22 +421,23 @@ export const LoginGateScreen: React.FC = () => {
 
             {showLegacy && (
               <form
-                onSubmit={handleLegacySubmit}
+                onSubmit={(e) => void handleLegacySubmit(e)}
                 className="mt-3 bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-xs space-y-2.5 text-left"
               >
                 {legacyStep === 'code' ? (
                   <div className="flex gap-2">
                     <input
-                      type="password"
-                      inputMode="numeric"
-                      placeholder="Nhập mã số..."
+                      type="text"
+                      autoCapitalize="characters"
+                      placeholder="Nhập mã (vd: MC-XXXXXX)..."
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
-                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3 py-2 text-sm font-bold tracking-widest outline-none focus:ring-2 focus:ring-[#10B981]"
+                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3 py-2 text-sm font-mono font-bold tracking-wider uppercase outline-none focus:ring-2 focus:ring-[#10B981]"
                     />
                     <button
                       type="submit"
-                      className="px-4 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center gap-1 shrink-0"
+                      disabled={busy}
+                      className="px-4 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] disabled:opacity-60 text-white text-xs font-extrabold flex items-center gap-1 shrink-0"
                     >
                       <LogIn className="w-3.5 h-3.5" />
                       <span>Vào</span>

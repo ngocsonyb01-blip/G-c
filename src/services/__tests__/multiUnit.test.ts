@@ -400,4 +400,87 @@ describe('Guard Group Invitations, Identity Assignment, Hide/Delete & Auth Linki
       await useDutyStore.getState().signOutAccount();
     }
   });
+
+  it('cấp mã đăng nhập chỉ xem theo tên tra cứu, dùng lại nhiều lần, đổi tên đồng bộ và thu hồi được', async () => {
+    const stopAuth = useDutyStore.getState().initAuthAndUnits();
+    try {
+      await useDutyStore.getState().registerWithEmail('chu.nhom@test.vn', '123456', 'Chủ Nhóm');
+      await new Promise((r) => setTimeout(r, 20));
+      const created = await useDutyStore.getState().createUnit('Đại đội 9', true);
+      expect(created).toBe(true);
+
+      const unitId = useDutyStore.getState().activeUnitId!;
+      const people = useDutyStore.getState().personnel;
+      expect(people.length).toBeGreaterThanOrEqual(2);
+      const targetName = people[0].name;
+
+      // 1. Cấp mã cho 1 quân nhân, rồi cấp hàng loạt cho những người còn lại
+      const firstCode = await useDutyStore.getState().issuePersonAccessCode(targetName);
+      expect(firstCode).not.toBeNull();
+      expect(firstCode!.code).toMatch(/^MC-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
+
+      const bulkCount = await useDutyStore.getState().issueAllPersonnelAccessCodes();
+      expect(bulkCount).toBe(people.length - 1);
+      expect(useDutyStore.getState().unitAccessCodes.length).toBe(people.length);
+
+      // Cấp lại không rotate phải giữ nguyên mã cũ
+      const sameCode = await useDutyStore.getState().issuePersonAccessCode(targetName, false);
+      expect(sameCode?.code).toBe(firstCode!.code);
+
+      // 2. Đăng xuất chủ nhóm, người khác nhập mã (viết thường không dấu gạch) -> vào xem được ngay
+      await useDutyStore.getState().signOutAccount();
+      const compactLower = firstCode!.code.replace('-', '').toLowerCase();
+      const login1 = await useDutyStore.getState().loginWithAccessCode(compactLower);
+      expect(login1).toBe(true);
+      expect(useDutyStore.getState().activeUnitId).toBe(unitId);
+      expect(useDutyStore.getState().isAdmin).toBe(false);
+      expect(useDutyStore.getState().currentUser?.name).toBe(targetName);
+      expect(useDutyStore.getState().lookupPerson).toBe(targetName);
+      expect(useDutyStore.getState().activeModal).toBeNull();
+
+      // 3. Đăng xuất rồi nhập lại đúng mã đó nhiều lần vẫn thành công
+      await useDutyStore.getState().signOutAccount();
+      const login2 = await useDutyStore.getState().loginWithAccessCode(firstCode!.code);
+      expect(login2).toBe(true);
+      expect(useDutyStore.getState().activeUnitId).toBe(unitId);
+      expect(useDutyStore.getState().currentUser?.name).toBe(targetName);
+
+      // Nhập chỉ 6 ký tự đuôi cũng đăng nhập được
+      await useDutyStore.getState().signOutAccount();
+      const suffixOnly = firstCode!.code.replace('MC-', '');
+      const login3 = await useDutyStore.getState().loginWithAccessCode(suffixOnly);
+      expect(login3).toBe(true);
+
+      // 4. Đăng nhập lại bằng tài khoản Chủ nhóm -> đổi tên quân nhân -> mã phải đi theo tên mới
+      await useDutyStore.getState().signOutAccount();
+      await useDutyStore.getState().loginWithEmail('chu.nhom@test.vn', '123456');
+      await new Promise((r) => setTimeout(r, 20));
+      await useDutyStore.getState().enterUnit(unitId);
+
+      const renamedOk = useDutyStore.getState().updatePersonInfo(targetName, 'Trần Văn Mới', 'T.V.Mới');
+      expect(renamedOk).toBe(true);
+      expect(
+        useDutyStore.getState().unitAccessCodes.some((c) => c.personName === 'T.V.Mới' && c.code === firstCode!.code)
+      ).toBe(true);
+
+      // Đổi mã (rotate) -> mã cũ hết hiệu lực, mã mới dùng được
+      const rotated = await useDutyStore.getState().issuePersonAccessCode('T.V.Mới', true);
+      expect(rotated).not.toBeNull();
+      expect(rotated!.code).not.toBe(firstCode!.code);
+
+      // Thu hồi mã -> không đăng nhập được nữa
+      const revoked = await useDutyStore.getState().revokePersonAccessCode('T.V.Mới');
+      expect(revoked).toBe(true);
+
+      await useDutyStore.getState().signOutAccount();
+      const oldLogin = await useDutyStore.getState().loginWithAccessCode(firstCode!.code);
+      expect(oldLogin).toBe(false);
+      const rotatedLogin = await useDutyStore.getState().loginWithAccessCode(rotated!.code);
+      expect(rotatedLogin).toBe(false);
+      expect(useDutyStore.getState().authUser).toBeNull();
+    } finally {
+      stopAuth();
+      await useDutyStore.getState().signOutAccount();
+    }
+  });
 });

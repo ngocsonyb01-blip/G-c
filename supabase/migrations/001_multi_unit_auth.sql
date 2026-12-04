@@ -46,6 +46,7 @@ alter table public.unit_members add column if not exists display_name text;
 alter table public.unit_members add column if not exists email text;
 alter table public.unit_members add column if not exists is_guest boolean not null default false;
 alter table public.unit_members add column if not exists is_hidden boolean not null default false;
+alter table public.unit_members add column if not exists access_code text;
 
 create table if not exists public.unit_states (
   unit_id uuid primary key references public.units(id) on delete cascade,
@@ -906,6 +907,313 @@ begin
 
   delete from public.units where id = p_unit_id;
   return true;
+end;
+$$;
+
+-- Reusable view-only access codes issued by group admins per personnel entry
+create table if not exists public.unit_access_codes (
+  id uuid primary key default gen_random_uuid(),
+  unit_id uuid not null references public.units(id) on delete cascade,
+  person_name text not null,
+  code text not null unique,
+  created_by_user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(unit_id, person_name)
+);
+
+alter table public.unit_access_codes enable row level security;
+
+drop policy if exists "unit_access_codes_select_admin" on public.unit_access_codes;
+create policy "unit_access_codes_select_admin"
+  on public.unit_access_codes for select
+  using (public.is_unit_admin(unit_id));
+
+drop policy if exists "unit_access_codes_manage_admin" on public.unit_access_codes;
+create policy "unit_access_codes_manage_admin"
+  on public.unit_access_codes for all
+  using (public.is_unit_admin(unit_id))
+  with check (public.is_unit_admin(unit_id));
+
+create or replace function public.list_unit_access_codes(p_unit_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  if not public.is_unit_admin(p_unit_id) then
+    raise exception 'Chỉ Quản trị viên nhóm mới có quyền xem danh sách mã cấp';
+  end if;
+
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', id,
+        'unitId', unit_id,
+        'personName', person_name,
+        'code', code,
+        'createdByUserId', created_by_user_id,
+        'createdAt', created_at,
+        'updatedAt', updated_at
+      )
+      order by person_name asc
+    ),
+    '[]'::jsonb
+  )
+  into v_result
+  from public.unit_access_codes
+  where unit_id = p_unit_id;
+
+  return v_result;
+end;
+$$;
+
+create or replace function public.issue_unit_access_code(
+  p_unit_id uuid,
+  p_person_name text,
+  p_code text,
+  p_rotate boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_person text := trim(coalesce(p_person_name, ''));
+  v_code text := upper(trim(coalesce(p_code, '')));
+  v_row public.unit_access_codes;
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  if not public.is_unit_admin(p_unit_id) then
+    raise exception 'Chỉ Quản trị viên nhóm mới có quyền cấp mã đăng nhập';
+  end if;
+
+  if v_person = '' or v_code = '' then
+    raise exception 'Thiếu tên quân nhân hoặc mã đăng nhập';
+  end if;
+
+  select * into v_row
+  from public.unit_access_codes
+  where unit_id = p_unit_id and person_name = v_person;
+
+  if found and not coalesce(p_rotate, false) then
+    return jsonb_build_object(
+      'id', v_row.id,
+      'unitId', v_row.unit_id,
+      'personName', v_row.person_name,
+      'code', v_row.code,
+      'createdByUserId', v_row.created_by_user_id,
+      'createdAt', v_row.created_at,
+      'updatedAt', v_row.updated_at
+    );
+  end if;
+
+  if found and coalesce(p_rotate, false) then
+    delete from public.unit_members
+    where unit_id = p_unit_id and access_code = v_row.code;
+
+    update public.unit_access_codes
+    set code = v_code,
+        created_by_user_id = v_uid,
+        updated_at = now()
+    where id = v_row.id
+    returning * into v_row;
+  else
+    insert into public.unit_access_codes (unit_id, person_name, code, created_by_user_id)
+    values (p_unit_id, v_person, v_code, v_uid)
+    returning * into v_row;
+  end if;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'unitId', v_row.unit_id,
+    'personName', v_row.person_name,
+    'code', v_row.code,
+    'createdByUserId', v_row.created_by_user_id,
+    'createdAt', v_row.created_at,
+    'updatedAt', v_row.updated_at
+  );
+end;
+$$;
+
+create or replace function public.revoke_unit_access_code(
+  p_unit_id uuid,
+  p_person_name text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_person text := trim(coalesce(p_person_name, ''));
+  v_code text;
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  if not public.is_unit_admin(p_unit_id) then
+    raise exception 'Chỉ Quản trị viên nhóm mới có quyền thu hồi mã đăng nhập';
+  end if;
+
+  delete from public.unit_access_codes
+  where unit_id = p_unit_id and person_name = v_person
+  returning code into v_code;
+
+  if v_code is not null then
+    delete from public.unit_members
+    where unit_id = p_unit_id and access_code = v_code;
+    return true;
+  end if;
+
+  return false;
+end;
+$$;
+
+create or replace function public.rename_unit_access_code_person(
+  p_unit_id uuid,
+  p_old_name text,
+  p_new_name text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_old text := trim(coalesce(p_old_name, ''));
+  v_new text := trim(coalesce(p_new_name, ''));
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  if not public.is_unit_admin(p_unit_id) or v_old = '' or v_new = '' or v_old = v_new then
+    return;
+  end if;
+
+  update public.unit_access_codes
+  set person_name = v_new,
+      updated_at = now()
+  where unit_id = p_unit_id and person_name = v_old;
+
+  update public.unit_members
+  set linked_person_name = v_new,
+      display_name = v_new
+  where unit_id = p_unit_id
+    and access_code is not null
+    and linked_person_name = v_old;
+end;
+$$;
+
+create or replace function public.redeem_unit_access_code(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_norm text;
+  v_code_row public.unit_access_codes;
+  v_unit public.units;
+  v_member public.unit_members;
+  v_auth_email text;
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  v_norm := regexp_replace(upper(trim(coalesce(p_code, ''))), '[^A-Z0-9]', '', 'g');
+  if length(v_norm) = 6 then
+    v_norm := 'MC' || v_norm;
+  end if;
+
+  if v_norm = '' then
+    raise exception 'Vui lòng nhập mã đăng nhập';
+  end if;
+
+  select * into v_code_row
+  from public.unit_access_codes
+  where regexp_replace(upper(code), '[^A-Z0-9]', '', 'g') = v_norm
+  limit 1;
+
+  if not found then
+    raise exception 'Mã đăng nhập không đúng hoặc đã bị thu hồi.';
+  end if;
+
+  select * into v_unit
+  from public.units
+  where id = v_code_row.unit_id;
+
+  if not found then
+    raise exception 'Nhóm gác không còn tồn tại.';
+  end if;
+
+  select email into v_auth_email from auth.users where id = v_uid;
+
+  select * into v_member
+  from public.unit_members
+  where unit_id = v_unit.id and user_id = v_uid;
+
+  if not found then
+    insert into public.unit_members (
+      unit_id, user_id, role, linked_person_name, display_name, email, is_guest, is_hidden, access_code
+    )
+    values (
+      v_unit.id,
+      v_uid,
+      'member',
+      v_code_row.person_name,
+      v_code_row.person_name,
+      coalesce(v_auth_email, ''),
+      false,
+      false,
+      v_code_row.code
+    )
+    returning * into v_member;
+  else
+    update public.unit_members
+    set linked_person_name = v_code_row.person_name,
+        display_name = case
+          when role = 'admin' then coalesce(nullif(trim(display_name), ''), v_code_row.person_name)
+          else v_code_row.person_name
+        end,
+        is_guest = false,
+        is_hidden = false,
+        access_code = case when role = 'admin' then access_code else v_code_row.code end
+    where id = v_member.id
+    returning * into v_member;
+  end if;
+
+  return jsonb_build_object(
+    'unitId', v_unit.id,
+    'unitName', v_unit.name,
+    'inviteCode', v_unit.invite_code,
+    'role', v_member.role,
+    'linkedPersonName', v_member.linked_person_name,
+    'displayName', coalesce(v_member.display_name, v_code_row.person_name),
+    'email', v_member.email,
+    'isGuest', coalesce(v_member.is_guest, false),
+    'isHidden', coalesce(v_member.is_hidden, false),
+    'joinedAt', v_member.joined_at
+  );
 end;
 $$;
 
