@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarDays, Layers, LayoutGrid, User } from 'lucide-react';
+import { CalendarDays, Layers, LayoutGrid, Sparkles } from 'lucide-react';
 import { useDutyStore } from '../../store/useDutyStore';
 import { NavTabId } from '../../types/duty.types';
 
@@ -13,7 +13,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'menu', label: 'Trang chủ', Icon: LayoutGrid },
   { id: 'schedule', label: 'Lịch gác', Icon: CalendarDays },
   { id: 'stats', label: 'Thống kê', Icon: Layers },
-  { id: 'lookup', label: 'Tra cứu', Icon: User },
+  { id: 'lookup', label: 'Trợ lý', Icon: Sparkles },
 ];
 
 export const LiquidBottomNav: React.FC = () => {

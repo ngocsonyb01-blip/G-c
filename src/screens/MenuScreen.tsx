@@ -5,7 +5,7 @@ import {
   ChevronRight,
   Clock,
   Layers,
-  User,
+  Sparkles,
   Users,
 } from 'lucide-react';
 import { SHIFTS } from '../data/constants';
@@ -322,12 +322,12 @@ export const MenuScreen: React.FC = () => {
             className="col-span-2 bg-white rounded-2xl border border-slate-200 p-3.5 text-left shadow-xs hover:border-[#10B981] transition-all flex items-center gap-3"
           >
             <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-              <User className="w-5 h-5" />
+              <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-sm font-extrabold text-slate-800">Tra cứu &amp; Quân số</div>
+              <div className="text-sm font-extrabold text-slate-800">Trợ lý &amp; Biên chế</div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                Danh sách {personnel.length} quân số • Mã số &amp; Thống kê cá nhân
+                Ước tính ca gác tháng tới • Biên chế {personnel.length} quân số
               </div>
             </div>
           </button>

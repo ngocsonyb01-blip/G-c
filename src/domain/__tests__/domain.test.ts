@@ -6,7 +6,12 @@ import { generateShiftConfigs, normalizeShiftLabel } from '../shift.utils';
 import { computeFairnessStats } from '../fairness.engine';
 import { formatShortNameFromFull } from '../personnel.utils';
 import { buildFairDays, buildRotatingDays, countShiftsByPerson } from '../scheduler.engine';
-import { findHomeDutyCards, findUpcomingDutyDay, getPersonLookupData } from '../stats.engine';
+import {
+  estimateNextMonthForecast,
+  findHomeDutyCards,
+  findUpcomingDutyDay,
+  getPersonLookupData,
+} from '../stats.engine';
 import { diffUserSchedule } from '../../services/notification.service';
 
 describe('Domain Engines - 2026 Duty Schedule', () => {
@@ -323,5 +328,54 @@ describe('Domain Engines - 2026 Duty Schedule', () => {
       expect(d.shifts.length).toBe(4);
       expect(new Set(d.shifts.map((c) => c.assigned)).size).toBe(4);
     });
+  });
+
+  it('ước tính ca gác tháng tới trả về tổng % ngày thường + cuối tuần = 100%, miễn T6/T7 và nghỉ trực hoạt động đúng', () => {
+    const activeTarget = PERSONNEL_SEED.find((p) => p.active && !p.exemptFriSat)!;
+    const exemptSeed = PERSONNEL_SEED.map((p, idx) =>
+      idx === 0 ? { ...p, active: true, exemptFriSat: true } : p
+    );
+    const inactiveSeed = PERSONNEL_SEED.map((p, idx) =>
+      idx === 0 ? { ...p, active: false } : p
+    );
+
+    const activeFc = estimateNextMonthForecast(
+      SCHEDULES_2026_SEED,
+      PERSONNEL_SEED,
+      activeTarget.name
+    );
+    expect(activeFc.nextMonthLabel).toBe('Tháng 01/2027');
+    expect(activeFc.estimatedShifts).toBeGreaterThanOrEqual(1);
+    expect(activeFc.weekdayPct + activeFc.weekendPct).toBe(100);
+    expect(activeFc.weekdayPct).toBeGreaterThan(0);
+    expect(activeFc.weekendPct).toBeGreaterThan(0);
+
+    const exemptFc = estimateNextMonthForecast(
+      SCHEDULES_2026_SEED,
+      exemptSeed,
+      exemptSeed[0].name
+    );
+    expect(exemptFc.weekdayPct).toBe(100);
+    expect(exemptFc.weekendPct).toBe(0);
+
+    const inactiveFc = estimateNextMonthForecast(
+      SCHEDULES_2026_SEED,
+      inactiveSeed,
+      inactiveSeed[0].name
+    );
+    expect(inactiveFc.isActive).toBe(false);
+    expect(inactiveFc.estimatedShifts).toBe(0);
+
+    // Người hệ số thấp hơn phải có ước tính >= người hệ số cao hơn trong tháng tới
+    const stats = computeFairnessStats(SCHEDULES_2026_SEED, PERSONNEL_SEED);
+    const activeRows = stats.rows.filter((r) => {
+      const p = PERSONNEL_SEED.find((x) => x.name === r.name);
+      return Boolean(p?.active) && r.total > 0;
+    });
+    const lowestRow = activeRows.reduce((min, r) => (r.heSo < min.heSo ? r : min), activeRows[0]);
+    const highestRow = activeRows.reduce((max, r) => (r.heSo > max.heSo ? r : max), activeRows[0]);
+    const lowFc = estimateNextMonthForecast(SCHEDULES_2026_SEED, PERSONNEL_SEED, lowestRow.name);
+    const highFc = estimateNextMonthForecast(SCHEDULES_2026_SEED, PERSONNEL_SEED, highestRow.name);
+    expect(lowFc.estimatedShifts).toBeGreaterThanOrEqual(highFc.estimatedShifts);
   });
 });

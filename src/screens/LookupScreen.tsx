@@ -1,18 +1,34 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, KeyRound, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  KeyRound,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { BottomSheet } from '../components/common/BottomSheet';
 import { SHIFTS } from '../data/constants';
 import {
   formatShortNameFromFull,
   getPersonnelLoginCodeMap,
 } from '../domain/personnel.utils';
-import { getPersonLookupData } from '../domain/stats.engine';
+import {
+  estimateNextMonthForecast,
+  getPersonLookupData,
+} from '../domain/stats.engine';
 import { useDutyStore } from '../store/useDutyStore';
 
 export const LookupScreen: React.FC = () => {
   const sheets = useDutyStore((s) => s.sheets);
   const personnel = useDutyStore((s) => s.personnel);
   const isAdmin = useDutyStore((s) => s.isAdmin);
+  const currentUser = useDutyStore((s) => s.currentUser);
   const activeUnitId = useDutyStore((s) => s.activeUnitId);
   const unitMembers = useDutyStore((s) => s.unitMembers);
   const unitAccessCodes = useDutyStore((s) => s.unitAccessCodes);
@@ -51,6 +67,29 @@ export const LookupScreen: React.FC = () => {
   const [newShortManual, setNewShortManual] = useState(false);
   const [copiedPerson, setCopiedPerson] = useState<string | null>(null);
   const [issuingAll, setIssuingAll] = useState(false);
+  const [showRoster, setShowRoster] = useState(false);
+  const [forecastPerson, setForecastPerson] = useState('');
+
+  const resolvedForecastName =
+    forecastPerson ||
+    (currentUser?.name && personnel.some((p) => p.name === currentUser.name)
+      ? currentUser.name
+      : '');
+
+  const forecast = useMemo(
+    () =>
+      estimateNextMonthForecast(
+        sheets,
+        personnel,
+        resolvedForecastName || undefined
+      ),
+    [sheets, personnel, resolvedForecastName]
+  );
+
+  const activeCount = useMemo(
+    () => personnel.filter((p) => p.active).length,
+    [personnel]
+  );
 
   const handleCopyAccessCode = (personName: string, code: string) => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -110,213 +149,352 @@ export const LookupScreen: React.FC = () => {
 
   return (
     <div className="p-4 space-y-4 screen-enter">
-      {/* 2-Column Roster Table: Cột 1 = Tên, Cột 2 = Tên rút gọn */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="px-4 py-3 bg-[#10B981] text-white flex items-center justify-between gap-2">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider">
-            Danh sách quân số ({personnel.length})
-          </h3>
-          {isAdmin && activeUnitId && (
-            <button
-              type="button"
-              disabled={issuingAll}
-              onClick={() => {
-                setIssuingAll(true);
-                void issueAllPersonnelAccessCodes().finally(() => {
-                  setIssuingAll(false);
-                });
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white text-[#059669] hover:bg-emerald-50 text-[11px] font-extrabold shadow-xs transition-colors shrink-0 disabled:opacity-60"
-            >
-              <KeyRound className="w-3 h-3" />
-              <span>{issuingAll ? 'Đang cấp...' : 'Cấp mã tất cả'}</span>
-            </button>
-          )}
+      {/* 1. Card Ước tính ca gác tháng tới */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+        <div className="px-4 py-3 bg-gradient-to-r from-[#10B981] to-[#059669] text-white flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <h3 className="text-xs font-extrabold uppercase tracking-wider truncate">
+              Ước tính ca gác tháng tới
+            </h3>
+          </div>
+          <span className="px-2 py-0.5 rounded-lg bg-white/20 border border-white/20 text-[11px] font-black shrink-0">
+            {forecast.nextShortLabel}
+          </span>
         </div>
 
-        {isAdmin && (
-          <form
-            onSubmit={handleAddPerson}
-            className="p-2.5 bg-emerald-50/50 border-b border-slate-200 flex items-center gap-1.5"
-          >
-            <input
-              type="text"
-              value={newFullName}
-              onChange={(e) => {
-                const val = e.target.value;
-                setNewFullName(val);
-                if (!newShortManual) {
-                  setNewShortName(formatShortNameFromFull(val));
-                }
-              }}
-              placeholder="Tên đầy đủ..."
-              className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[#10B981]"
-            />
-            <input
-              type="text"
-              value={newShortName}
-              onChange={(e) => {
-                setNewShortName(e.target.value);
-                setNewShortManual(Boolean(e.target.value.trim()));
-              }}
-              placeholder="N.V.Tên"
-              className="w-28 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-[#10B981]"
-            />
-            <button
-              type="submit"
-              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FF1744] text-white text-xs font-bold"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Thêm
-            </button>
-          </form>
-        )}
-
-        <div
-          className={`overflow-y-auto ${
-            isAdmin
-              ? 'max-h-[calc(100dvh-250px)]'
-              : 'max-h-[calc(100dvh-200px)]'
-          }`}
-        >
-          <table className="w-full text-xs border-collapse">
-            <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-500 z-10">
-              <tr>
-                <th
-                  className={`pl-3 pr-1 py-2.5 text-center font-extrabold ${
-                    isAdmin && activeUnitId ? 'w-[76px]' : 'w-[44px]'
-                  }`}
+        <div className="p-4 space-y-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-bold text-slate-400">
+                Dự kiến cho quân nhân
+              </div>
+              <div className="mt-1 flex items-center gap-2">
+                <select
+                  aria-label="Chọn quân nhân ước tính"
+                  value={forecast.targetName}
+                  onChange={(e) => setForecastPerson(e.target.value)}
+                  className="max-w-full rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100/70 px-2.5 py-1.5 text-xs font-extrabold text-slate-900 outline-none focus:ring-2 focus:ring-[#10B981]"
                 >
-                  Mã
-                </th>
-                <th className="px-2.5 py-2.5 text-left font-extrabold">Tên</th>
-                <th className="px-3 py-2.5 text-left font-extrabold w-[124px]">
-                  Tên rút gọn
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {personnel.map((p) => {
-                const isSelected = lookupPerson === p.name && showStatsSheet;
-                const displayFull = p.fullName || p.name;
-                const loginCode = codeMap.get(p.name);
+                  {personnel.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.fullName || p.name} ({p.name}){!p.active ? ' — Nghỉ' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-                return (
-                  <tr
-                    key={p.name}
-                    onClick={() => {
-                      setLookupPerson(p.name);
-                      setIsEditingInSheet(false);
-                      setShowStatsSheet(true);
-                    }}
-                    className={`cursor-pointer transition-colors ${
-                      isSelected
-                        ? 'bg-rose-50/80'
-                        : p.active
-                        ? 'hover:bg-slate-50'
-                        : 'bg-slate-50/70 opacity-60'
-                    }`}
-                  >
-                    <td className="pl-3 pr-1 py-2.5 text-center">
-                      {isAdmin && activeUnitId && accessCodeMap.has(p.name) ? (
-                        (() => {
-                          const issued = accessCodeMap.get(p.name)!;
-                          const isCopied = copiedPerson === p.name;
-                          return (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleCopyAccessCode(p.name, issued.code);
-                              }}
-                              title="Chạm để chép mã đăng nhập"
-                              className={`inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-lg text-[10px] font-mono font-extrabold whitespace-nowrap transition-colors ${
-                                isCopied
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+            <div className="text-right shrink-0">
+              {forecast.isActive ? (
+                <div className="px-3 py-1.5 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-center">
+                  <div className="text-xl font-black text-[#059669] tabular-nums leading-none">
+                    ~{forecast.estimatedShifts} ca
+                  </div>
+                  {forecast.estimatedRange[0] !== forecast.estimatedRange[1] && (
+                    <div className="text-[10px] font-bold text-emerald-700/80 mt-0.5">
+                      khoảng {forecast.estimatedRange[0]}–{forecast.estimatedRange[1]} ca
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <span className="inline-block px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-bold">
+                  Tạm nghỉ trực
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Thanh tỷ lệ Ngày thường / Cuối tuần */}
+          <div className="space-y-2">
+            <div className="h-2.5 rounded-full overflow-hidden flex bg-slate-100">
+              <div
+                className="bg-[#10B981] transition-all duration-300"
+                style={{ width: `${forecast.weekdayPct}%` }}
+              />
+              <div
+                className="bg-[#FF1744] transition-all duration-300"
+                style={{ width: `${forecast.weekendPct}%` }}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-extrabold text-emerald-900">
+                    Ngày thường
+                  </div>
+                  <div className="text-[10px] text-emerald-700/80">CN, T2–T5</div>
+                </div>
+                <span className="text-base font-black text-[#059669] tabular-nums shrink-0">
+                  {forecast.weekdayPct}%
+                </span>
+              </div>
+
+              <div className="rounded-xl bg-rose-50/70 border border-rose-200/70 px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-extrabold text-rose-900">
+                    Cuối tuần
+                  </div>
+                  <div className="text-[10px] text-rose-700/80">
+                    {forecast.exemptFriSat ? 'Miễn T6/T7' : 'T6, T7'}
+                  </div>
+                </div>
+                <span className="text-base font-black text-[#FF1744] tabular-nums shrink-0">
+                  {forecast.weekendPct}%
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-[11px] font-medium text-slate-500 pt-0.5 border-t border-slate-100 flex items-center justify-between">
+            <span>{forecast.nextMonthLabel} • {forecast.activePersonnelCount} người trực</span>
+            <span className="font-bold text-slate-700">
+              Hệ số hiện tại: {forecast.heSo.toFixed(2)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Mục Biên chế (thu gọn mặc định, bấm vào mới mở danh sách) */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowRoster((v) => !v)}
+          aria-expanded={showRoster}
+          className="w-full px-4 py-3.5 bg-white hover:bg-slate-50 flex items-center justify-between gap-3 text-left transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#059669] border border-emerald-200/70 flex items-center justify-center shrink-0">
+              <Users className="w-4.5 h-4.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-black text-slate-900">Biên chế</div>
+              <div className="text-[11px] font-semibold text-slate-500">
+                {activeCount} đang trực / {personnel.length} quân số
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 shrink-0">
+            <span>{showRoster ? 'Thu gọn' : 'Mở danh sách'}</span>
+            {showRoster ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
+          </div>
+        </button>
+
+        {showRoster && (
+          <div className="border-t border-slate-200">
+            {isAdmin && activeUnitId && (
+              <div className="px-3.5 py-2.5 bg-emerald-50/70 border-b border-slate-200 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-emerald-900">
+                  Quản lý mã đăng nhập &amp; danh sách
+                </span>
+                <button
+                  type="button"
+                  disabled={issuingAll}
+                  onClick={() => {
+                    setIssuingAll(true);
+                    void issueAllPersonnelAccessCodes().finally(() => {
+                      setIssuingAll(false);
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-[11px] font-extrabold shadow-xs transition-colors shrink-0 disabled:opacity-60"
+                >
+                  <KeyRound className="w-3 h-3" />
+                  <span>{issuingAll ? 'Đang cấp...' : 'Cấp mã tất cả'}</span>
+                </button>
+              </div>
+            )}
+
+            {isAdmin && (
+              <form
+                onSubmit={handleAddPerson}
+                className="p-2.5 bg-slate-50/80 border-b border-slate-200 flex items-center gap-1.5"
+              >
+                <input
+                  type="text"
+                  value={newFullName}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewFullName(val);
+                    if (!newShortManual) {
+                      setNewShortName(formatShortNameFromFull(val));
+                    }
+                  }}
+                  placeholder="Tên đầy đủ..."
+                  className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-[#10B981]"
+                />
+                <input
+                  type="text"
+                  value={newShortName}
+                  onChange={(e) => {
+                    setNewShortName(e.target.value);
+                    setNewShortManual(Boolean(e.target.value.trim()));
+                  }}
+                  placeholder="N.V.Tên"
+                  className="w-28 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-[#10B981]"
+                />
+                <button
+                  type="submit"
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FF1744] text-white text-xs font-bold"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Thêm
+                </button>
+              </form>
+            )}
+
+            <div
+              className={`overflow-y-auto ${
+                isAdmin
+                  ? 'max-h-[calc(100dvh-320px)]'
+                  : 'max-h-[calc(100dvh-280px)]'
+              }`}
+            >
+              <table className="w-full text-xs border-collapse">
+                <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-500 z-10">
+                  <tr>
+                    <th
+                      className={`pl-3 pr-1 py-2.5 text-center font-extrabold ${
+                        isAdmin && activeUnitId ? 'w-[76px]' : 'w-[44px]'
+                      }`}
+                    >
+                      Mã
+                    </th>
+                    <th className="px-2.5 py-2.5 text-left font-extrabold">Tên</th>
+                    <th className="px-3 py-2.5 text-left font-extrabold w-[124px]">
+                      Tên rút gọn
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {personnel.map((p) => {
+                    const isSelected = lookupPerson === p.name && showStatsSheet;
+                    const displayFull = p.fullName || p.name;
+                    const loginCode = codeMap.get(p.name);
+
+                    return (
+                      <tr
+                        key={p.name}
+                        onClick={() => {
+                          setLookupPerson(p.name);
+                          setIsEditingInSheet(false);
+                          setShowStatsSheet(true);
+                        }}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-rose-50/80'
+                            : p.active
+                            ? 'hover:bg-slate-50'
+                            : 'bg-slate-50/70 opacity-60'
+                        }`}
+                      >
+                        <td className="pl-3 pr-1 py-2.5 text-center">
+                          {isAdmin && activeUnitId && accessCodeMap.has(p.name) ? (
+                            (() => {
+                              const issued = accessCodeMap.get(p.name)!;
+                              const isCopied = copiedPerson === p.name;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCopyAccessCode(p.name, issued.code);
+                                  }}
+                                  title="Chạm để chép mã đăng nhập"
+                                  className={`inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-lg text-[10px] font-mono font-extrabold whitespace-nowrap transition-colors ${
+                                    isCopied
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  <span>{issued.code}</span>
+                                  {isCopied ? (
+                                    <Check className="w-2.5 h-2.5 shrink-0" />
+                                  ) : (
+                                    <Copy className="w-2.5 h-2.5 shrink-0" />
+                                  )}
+                                </button>
+                              );
+                            })()
+                          ) : (
+                            <span
+                              className={`inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-lg text-[11px] font-black tabular-nums ${
+                                loginCode === 0
+                                  ? 'bg-[#FF1744] text-white'
+                                  : 'bg-slate-100 text-slate-700'
                               }`}
                             >
-                              <span>{issued.code}</span>
-                              {isCopied ? (
-                                <Check className="w-2.5 h-2.5 shrink-0" />
-                              ) : (
-                                <Copy className="w-2.5 h-2.5 shrink-0" />
-                              )}
-                            </button>
-                          );
-                        })()
-                      ) : (
-                        <span
-                          className={`inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-lg text-[11px] font-black tabular-nums ${
-                            loginCode === 0
-                              ? 'bg-[#FF1744] text-white'
-                              : 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
-                          {loginCode}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-2.5 py-2.5 font-semibold text-slate-800">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`${
-                            isSelected ? 'font-extrabold text-[#FF1744]' : ''
-                          } ${!p.active ? 'line-through text-slate-400' : ''}`}
-                        >
-                          {displayFull}
-                        </span>
-                        {isAdmin && activeUnitId && verifiedMemberMap.has(p.name) && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/70 text-[9px] font-extrabold">
-                            Đã liên kết
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded-lg text-[11px] font-bold ${
-                            isSelected
-                              ? 'bg-[#FF1744] text-white'
-                              : p.active
-                              ? 'bg-emerald-50 text-emerald-800'
-                              : 'bg-slate-200 text-slate-500'
-                          }`}
-                        >
-                          {p.name}
-                        </span>
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              togglePersonActive(p.name);
-                            }}
-                            title={
-                              p.active
-                                ? 'Đang tham gia gác (Bấm để tắt)'
-                                : 'Đã nghỉ gác (Bấm để bật lại)'
-                            }
-                            className={`w-8 h-5 rounded-full transition-colors relative shrink-0 ${
-                              p.active ? 'bg-[#10B981]' : 'bg-slate-300'
-                            }`}
-                          >
+                              {loginCode}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-2.5 py-2.5 font-semibold text-slate-800">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
-                                p.active ? 'left-3.5' : 'left-0.5'
+                              className={`${
+                                isSelected ? 'font-extrabold text-[#FF1744]' : ''
+                              } ${!p.active ? 'line-through text-slate-400' : ''}`}
+                            >
+                              {displayFull}
+                            </span>
+                            {isAdmin && activeUnitId && verifiedMemberMap.has(p.name) && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/70 text-[9px] font-extrabold">
+                                Đã liên kết
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-lg text-[11px] font-bold ${
+                                isSelected
+                                  ? 'bg-[#FF1744] text-white'
+                                  : p.active
+                                  ? 'bg-emerald-50 text-emerald-800'
+                                  : 'bg-slate-200 text-slate-500'
                               }`}
-                            />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                            >
+                              {p.name}
+                            </span>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  togglePersonActive(p.name);
+                                }}
+                                title={
+                                  p.active
+                                    ? 'Đang tham gia gác (Bấm để tắt)'
+                                    : 'Đã nghỉ gác (Bấm để bật lại)'
+                                }
+                                className={`w-8 h-5 rounded-full transition-colors relative shrink-0 ${
+                                  p.active ? 'bg-[#10B981]' : 'bg-slate-300'
+                                }`}
+                              >
+                                <span
+                                  className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
+                                    p.active ? 'left-3.5' : 'left-0.5'
+                                  }`}
+                                />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* BottomSheet: Thống kê cá nhân + nút Sửa ngay bên trong */}

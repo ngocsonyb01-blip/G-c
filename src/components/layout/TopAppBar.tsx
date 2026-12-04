@@ -29,7 +29,7 @@ export const TopAppBar: React.FC = () => {
     schedule: activeSheet ? activeSheet.name : 'Lịch gác',
     scheduler: 'Cắt gác tự động',
     stats: 'Thống kê & Hệ số',
-    lookup: 'Tra cứu cá nhân',
+    lookup: 'Trợ lý',
   };
 
   // Menu screen has its own full-bleed red header
