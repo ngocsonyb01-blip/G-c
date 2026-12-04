@@ -92,6 +92,8 @@ export const AccountAndUnitsSheet: React.FC = () => {
   const [newUnitName, setNewUnitName] = useState('');
   const [newUnitSample, setNewUnitSample] = useState(false);
 
+  const [copiedField, setCopiedField] = useState<'account' | 'unit' | null>(null);
+
   const isTestSandbox = authService.isTestSandbox();
 
   useEffect(() => {
@@ -112,9 +114,15 @@ export const AccountAndUnitsSheet: React.FC = () => {
   const isCurrentUnitAdmin = activeUnit?.role === 'admin';
   const visibleUnits = units.filter((u) => !u.isHidden);
 
-  const handleCopyText = async (val: string, label: string) => {
+  const handleCopyText = async (
+    val: string,
+    label: string,
+    field: 'account' | 'unit'
+  ) => {
     try {
       await navigator.clipboard.writeText(val);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField(null), 1500);
       showToast(`Đã chép ${label}: ${val}`, 'success');
     } catch {
       showToast(`${label}: ${val}`, 'info');
@@ -126,6 +134,8 @@ export const AccountAndUnitsSheet: React.FC = () => {
     { id: 'google', label: 'Google', colorClass: 'bg-rose-500 text-white' },
   ];
 
+  const userInitial = authUser.fullName.trim().charAt(0).toUpperCase() || 'G';
+
   return (
     <BottomSheet
       open={activeModal === 'accountUnits'}
@@ -135,58 +145,71 @@ export const AccountAndUnitsSheet: React.FC = () => {
     >
       <div className="p-4 space-y-4">
         {/* 1. Account, Account Code & Email/Google Linking */}
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
-          <div className="min-w-0">
-            {editingName ? (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={nameDraft}
-                  onChange={(e) => setNameDraft(e.target.value)}
-                  className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold outline-none"
-                  placeholder="Họ tên..."
-                />
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const ok = await updateAccountProfileName(nameDraft);
-                    if (ok) setEditingName(false);
-                  }}
-                  className="px-2 py-1 rounded-lg bg-[#10B981] text-white text-[10px] font-extrabold"
-                >
-                  Lưu
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditingName(false)}
-                  className="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-bold"
-                >
-                  Hủy
-                </button>
-              </div>
+        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
+          <div className="flex items-center gap-3 min-w-0">
+            {authUser.avatarUrl ? (
+              <img
+                src={authUser.avatarUrl}
+                alt={authUser.fullName}
+                className="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-xs shrink-0"
+              />
             ) : (
-              <div className="flex items-center gap-1.5">
-                <div className="text-sm font-black text-slate-900 truncate">
-                  {authUser.fullName}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNameDraft(authUser.fullName);
-                    setEditingName(true);
-                  }}
-                  title="Đổi tên"
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
-                >
-                  <Edit3 className="w-3 h-3" />
-                </button>
+              <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-800 font-black text-sm flex items-center justify-center ring-2 ring-white shrink-0">
+                {userInitial}
               </div>
             )}
-            <div className="text-[11px] text-slate-500 truncate">{authUser.email}</div>
+            <div className="min-w-0 flex-1">
+              {editingName ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold outline-none"
+                    placeholder="Họ tên..."
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await updateAccountProfileName(nameDraft);
+                      if (ok) setEditingName(false);
+                    }}
+                    className="px-2 py-1 rounded-lg bg-[#10B981] text-white text-[10px] font-extrabold"
+                  >
+                    Lưu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingName(false)}
+                    className="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-bold"
+                  >
+                    Hủy
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <div className="text-sm font-black text-slate-900 truncate">
+                    {authUser.fullName}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNameDraft(authUser.fullName);
+                      setEditingName(true);
+                    }}
+                    title="Đổi tên"
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+              <div className="text-[11px] text-slate-500 truncate">{authUser.email}</div>
+            </div>
           </div>
 
           {/* Personal Account Code */}
-          <div className="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-3 py-2 gap-2">
+          <div className="flex items-center justify-between bg-white border border-slate-200/80 rounded-xl px-3 py-2 gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-[11px] font-bold text-slate-500">Mã cá nhân:</span>
               <span className="text-xs font-black tracking-widest text-slate-900">
@@ -195,11 +218,17 @@ export const AccountAndUnitsSheet: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => void handleCopyText(authUser.accountCode, 'mã cá nhân')}
+              onClick={() =>
+                void handleCopyText(authUser.accountCode, 'mã cá nhân', 'account')
+              }
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100 shrink-0"
             >
-              <Copy className="w-3 h-3 text-[#10B981]" />
-              <span>Chép</span>
+              {copiedField === 'account' ? (
+                <Check className="w-3 h-3 text-[#10B981]" />
+              ) : (
+                <Copy className="w-3 h-3 text-[#10B981]" />
+              )}
+              <span>{copiedField === 'account' ? 'Đã chép' : 'Chép'}</span>
             </button>
           </div>
 
@@ -476,11 +505,17 @@ export const AccountAndUnitsSheet: React.FC = () => {
                 )}
                 <button
                   type="button"
-                  onClick={() => void handleCopyText(activeUnit.inviteCode, 'mã nhóm')}
+                  onClick={() =>
+                    void handleCopyText(activeUnit.inviteCode, 'mã nhóm', 'unit')
+                  }
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
                 >
-                  <Copy className="w-3 h-3 text-[#10B981]" />
-                  <span>Chép</span>
+                  {copiedField === 'unit' ? (
+                    <Check className="w-3 h-3 text-[#10B981]" />
+                  ) : (
+                    <Copy className="w-3 h-3 text-[#10B981]" />
+                  )}
+                  <span>{copiedField === 'unit' ? 'Đã chép' : 'Chép'}</span>
                 </button>
               </div>
             </div>

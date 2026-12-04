@@ -5,8 +5,6 @@ import {
   ChevronUp,
   KeyRound,
   LogIn,
-  Mail,
-  UserPlus,
   X,
 } from 'lucide-react';
 import { Toast } from '../components/layout/Toast';
@@ -136,179 +134,45 @@ export const LoginGateScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#E9EBEF] flex justify-center">
-      <div className="w-full max-w-[540px] min-h-[100dvh] bg-[#F6F6F8] shadow-xl relative flex flex-col justify-between safe-top safe-bottom">
+    <div className="min-h-[100dvh] bg-[#EAECEF] flex justify-center">
+      <div className="w-full max-w-[540px] min-h-[100dvh] bg-[#F8FAFC] shadow-xl relative flex flex-col justify-center px-4 py-8 safe-top safe-bottom">
         <Toast />
 
-        {/* Top Red Hero */}
-        <div className="bg-[#FF1744] text-white px-6 pt-9 pb-13 rounded-b-[32px] shadow-md text-center">
-          <div className="w-18 h-18 rounded-full mx-auto overflow-hidden border-[3px] border-white/80 shadow-lg bg-black">
-            <img
-              src="./app-icon.jpg"
-              alt="Gác"
-              className="w-full h-full object-cover"
-            />
-          </div>
-          <div className="flex items-center justify-center gap-2 mt-2.5">
-            <h1 className="text-2xl font-black tracking-tight">Gác</h1>
-            {isTestSandbox && (
-              <span className="px-2 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black uppercase">
-                TEST SANDBOX
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-white/90 font-medium mt-0.5">
-            Quản lý lịch gác
-          </p>
-        </div>
-
-        {/* Auth Card */}
-        <div className="px-4 -mt-8 flex-1 space-y-3 pb-6">
-          <div className="bg-white rounded-[24px] border border-slate-200/90 shadow-lg p-5 space-y-3.5">
-            {/* Switch Login / Register */}
-            <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('login');
-                  setForgotMode(false);
-                }}
-                className={`py-2 rounded-[10px] text-xs font-extrabold transition-all ${
-                  authTab === 'login'
-                    ? 'bg-white text-[#111318] shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Đăng nhập
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('register');
-                  setForgotMode(false);
-                }}
-                className={`py-2 rounded-[10px] text-xs font-extrabold transition-all ${
-                  authTab === 'register'
-                    ? 'bg-white text-[#111318] shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Tạo tài khoản
-              </button>
+        <div className="w-full max-w-[420px] mx-auto space-y-5">
+          {/* Minimalist Centered Brand Header */}
+          <div className="text-center space-y-2">
+            <div className="w-16 h-16 rounded-2xl mx-auto overflow-hidden ring-4 ring-white shadow-md bg-black">
+              <img
+                src="./app-icon.jpg"
+                alt="Gác"
+                className="w-full h-full object-cover"
+              />
             </div>
-
-            <form onSubmit={handleAuthSubmit} className="space-y-3">
-              {authTab === 'register' && !forgotMode && (
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                    Họ và tên
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Nguyễn Văn An"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744]"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  required
-                  placeholder="ten@gmail.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744]"
-                />
+            <div>
+              <div className="flex items-center justify-center gap-2">
+                <h1 className="text-2xl font-black tracking-tight text-slate-900">
+                  Gác
+                </h1>
+                {isTestSandbox && (
+                  <span className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black uppercase">
+                    TEST
+                  </span>
+                )}
               </div>
-
-              {!forgotMode && (
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-bold text-slate-600">
-                      Mật khẩu
-                    </label>
-                    {authTab === 'login' && (
-                      <button
-                        type="button"
-                        onClick={() => setForgotMode(true)}
-                        className="text-[11px] font-bold text-[#FF1744] hover:underline"
-                      >
-                        Quên mật khẩu?
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744]"
-                  />
-                </div>
-              )}
-
-              {forgotMode ? (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setForgotMode(false)}
-                    className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700"
-                  >
-                    Quay lại
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="flex-1 py-2.5 rounded-xl bg-[#FF1744] hover:bg-[#D5002F] disabled:opacity-60 text-white text-xs font-extrabold"
-                  >
-                    Khôi phục mật khẩu
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-3 rounded-xl bg-[#FF1744] hover:bg-[#D5002F] disabled:opacity-60 text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition-colors"
-                >
-                  {authTab === 'login' ? (
-                    <>
-                      <Mail className="w-4 h-4" />
-                      <span>Đăng nhập</span>
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="w-4 h-4" />
-                      <span>Đăng ký</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </form>
-
-            {/* Divider */}
-            <div className="relative flex items-center py-0.5">
-              <div className="flex-1 border-t border-slate-200" />
-              <span className="px-2.5 text-[10px] font-bold uppercase text-slate-400">
-                Hoặc
-              </span>
-              <div className="flex-1 border-t border-slate-200" />
+              <p className="text-xs font-medium text-slate-500 mt-0.5">
+                Quản lý lịch gác
+              </p>
             </div>
+          </div>
 
-            {/* Google Only */}
+          {/* Clean Elevated Auth Card */}
+          <div className="bg-white rounded-[24px] border border-slate-200/80 shadow-[0_8px_30px_rgba(15,23,42,0.06)] p-5 space-y-4">
+            {/* Primary Google Sign-In */}
             <button
               type="button"
               disabled={busy}
               onClick={() => void handleGoogleClick()}
-              className="w-full py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-3 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-[0.99] text-slate-800 text-xs font-extrabold flex items-center justify-center gap-2.5 shadow-xs transition-all"
             >
               <GoogleIcon />
               <span>Tiếp tục với Google</span>
@@ -396,46 +260,174 @@ export const LoginGateScreen: React.FC = () => {
                 </div>
               </div>
             )}
+
+            {/* Divider */}
+            <div className="relative flex items-center">
+              <div className="flex-1 border-t border-slate-200/80" />
+              <span className="px-2.5 text-[10px] font-bold uppercase text-slate-400">
+                hoặc bằng Email
+              </span>
+              <div className="flex-1 border-t border-slate-200/80" />
+            </div>
+
+            {/* Switch Login / Register */}
+            <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthTab('login');
+                  setForgotMode(false);
+                }}
+                className={`py-2 rounded-[10px] text-xs font-extrabold transition-all ${
+                  authTab === 'login'
+                    ? 'bg-white text-[#111318] shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Đăng nhập
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthTab('register');
+                  setForgotMode(false);
+                }}
+                className={`py-2 rounded-[10px] text-xs font-extrabold transition-all ${
+                  authTab === 'register'
+                    ? 'bg-white text-[#111318] shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Tạo tài khoản
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3">
+              {authTab === 'register' && !forgotMode && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Họ và tên
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Nguyễn Văn An"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744] transition-colors"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  placeholder="ten@gmail.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744] transition-colors"
+                />
+              </div>
+
+              {!forgotMode && (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold text-slate-600">
+                      Mật khẩu
+                    </label>
+                    {authTab === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => setForgotMode(true)}
+                        className="text-[11px] font-bold text-[#FF1744] hover:underline"
+                      >
+                        Quên mật khẩu?
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744] transition-colors"
+                  />
+                </div>
+              )}
+
+              {forgotMode ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForgotMode(false)}
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700"
+                  >
+                    Quay lại
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-[#FF1744] to-[#E11D48] disabled:opacity-60 text-white text-xs font-extrabold"
+                  >
+                    Khôi phục mật khẩu
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-[#FF1744] to-[#E11D48] hover:opacity-95 disabled:opacity-60 text-white text-xs font-extrabold shadow-sm transition-opacity"
+                >
+                  {authTab === 'login' ? 'Đăng nhập' : 'Đăng ký'}
+                </button>
+              )}
+            </form>
           </div>
 
-          {/* Collapsible Legacy Numeric Code Mode */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+          {/* Discreet Legacy Numeric Code Mode */}
+          <div className="text-center">
             <button
               type="button"
               onClick={() => setShowLegacy((v) => !v)}
-              className="w-full px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+              className="inline-flex items-center gap-1 text-xs font-bold text-slate-400 hover:text-slate-600 transition-colors"
             >
               <span>Đăng nhập bằng mã số cũ</span>
               {showLegacy ? (
-                <ChevronUp className="w-4 h-4 text-slate-400" />
+                <ChevronUp className="w-3.5 h-3.5" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-slate-400" />
+                <ChevronDown className="w-3.5 h-3.5" />
               )}
             </button>
 
             {showLegacy && (
               <form
                 onSubmit={handleLegacySubmit}
-                className="px-4 pb-4 pt-1 border-t border-slate-100 space-y-3"
+                className="mt-3 bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-xs space-y-2.5 text-left"
               >
                 {legacyStep === 'code' ? (
-                  <>
+                  <div className="flex gap-2">
                     <input
                       type="password"
                       inputMode="numeric"
                       placeholder="Nhập mã số..."
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold tracking-widest outline-none focus:ring-2 focus:ring-[#10B981]"
+                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3 py-2 text-sm font-bold tracking-widest outline-none focus:ring-2 focus:ring-[#10B981]"
                     />
                     <button
                       type="submit"
-                      className="w-full py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                      className="px-4 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center gap-1 shrink-0"
                     >
                       <LogIn className="w-3.5 h-3.5" />
                       <span>Vào</span>
                     </button>
-                  </>
+                  </div>
                 ) : (
                   <>
                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
@@ -449,7 +441,7 @@ export const LoginGateScreen: React.FC = () => {
                       placeholder="Nhập mật mã..."
                       value={secret}
                       onChange={(e) => setSecret(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold tracking-widest outline-none focus:ring-2 focus:ring-[#FF1744]"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold tracking-widest outline-none focus:ring-2 focus:ring-[#FF1744]"
                     />
                     <div className="flex gap-2">
                       <button
@@ -458,7 +450,7 @@ export const LoginGateScreen: React.FC = () => {
                           setLegacyStep('code');
                           setSecret('');
                         }}
-                        className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 flex items-center gap-1"
+                        className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1"
                       >
                         <ArrowLeft className="w-3.5 h-3.5" />
                         <span>Quay lại</span>

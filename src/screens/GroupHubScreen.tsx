@@ -1,25 +1,22 @@
 import React, { useState } from 'react';
 import {
-  ArrowRight,
   Building2,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Copy,
-  Crown,
   Eye,
   EyeOff,
   KeyRound,
-  Link2,
   LogOut,
   Mail,
-  PlusCircle,
+  Plus,
   RefreshCw,
-  Shield,
   Trash2,
-  UserCheck,
-  UserX,
+  User,
 } from 'lucide-react';
+import { BottomSheet } from '../components/common/BottomSheet';
 import { Toast } from '../components/layout/Toast';
 import { authService } from '../services/auth.service';
 import { useDutyStore } from '../store/useDutyStore';
@@ -41,11 +38,12 @@ export const GroupHubScreen: React.FC = () => {
   const openConfirm = useDutyStore((s) => s.openConfirm);
   const showToast = useDutyStore((s) => s.showToast);
 
-  const [actionTab, setActionTab] = useState<'create' | 'join'>('create');
+  const [sheetMode, setSheetMode] = useState<'create' | 'join' | null>(null);
   const [unitName, setUnitName] = useState('');
   const [useSampleData, setUseSampleData] = useState(true);
   const [joinCode, setJoinCode] = useState('');
   const [showHidden, setShowHidden] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [busy, setBusy] = useState(false);
 
   if (!authUser) return null;
@@ -57,6 +55,8 @@ export const GroupHubScreen: React.FC = () => {
   const handleCopyAccountCode = async () => {
     try {
       await navigator.clipboard.writeText(authUser.accountCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 1500);
       showToast(`Đã chép ${authUser.accountCode}`, 'success');
     } catch {
       showToast(`Mã: ${authUser.accountCode}`, 'info');
@@ -69,7 +69,10 @@ export const GroupHubScreen: React.FC = () => {
     setBusy(true);
     try {
       const ok = await createUnit(unitName, useSampleData);
-      if (ok) setUnitName('');
+      if (ok) {
+        setUnitName('');
+        setSheetMode(null);
+      }
     } finally {
       setBusy(false);
     }
@@ -81,38 +84,57 @@ export const GroupHubScreen: React.FC = () => {
     setBusy(true);
     try {
       const ok = await joinUnit(joinCode);
-      if (ok) setJoinCode('');
+      if (ok) {
+        setJoinCode('');
+        setSheetMode(null);
+      }
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#E9EBEF] flex justify-center">
-      <div className="w-full max-w-[540px] min-h-[100dvh] bg-[#F6F6F8] shadow-xl relative flex flex-col safe-top safe-bottom">
+    <div className="min-h-[100dvh] bg-[#EAECEF] flex justify-center">
+      <div className="w-full max-w-[540px] min-h-[100dvh] bg-[#F8FAFC] shadow-xl relative flex flex-col safe-top">
         <Toast />
 
-        {/* Red Hero Header */}
-        <div className="bg-[#FF1744] text-white px-4 pt-4 pb-5 rounded-b-[28px] shadow-md space-y-2.5">
+        {/* Clean Sticky Top Bar */}
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-2xl overflow-hidden border-2 border-white/60 bg-black shrink-0">
+              <div className="w-10 h-10 rounded-full overflow-hidden ring-2 ring-slate-100 bg-slate-100 shrink-0">
                 <img
-                  src="./app-icon.jpg"
-                  alt="Gác"
+                  src={authUser.avatarUrl || './app-icon.jpg'}
+                  alt={authUser.fullName}
                   className="w-full h-full object-cover"
                 />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h1 className="text-base font-black truncate">{authUser.fullName}</h1>
+                  <h1 className="text-sm font-black text-slate-900 truncate">
+                    {authUser.fullName}
+                  </h1>
                   {isTestSandbox && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black uppercase">
+                    <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black uppercase shrink-0">
                       TEST
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-white/85 truncate">{authUser.email}</p>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyAccountCode()}
+                  title="Chép mã định danh cá nhân"
+                  className="mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200/80 text-[11px] font-bold text-slate-600 transition-colors"
+                >
+                  <span className="tracking-wider font-extrabold text-slate-800">
+                    {authUser.accountCode}
+                  </span>
+                  {copiedCode ? (
+                    <Check className="w-3 h-3 text-[#10B981]" />
+                  ) : (
+                    <Copy className="w-3 h-3 text-slate-400" />
+                  )}
+                </button>
               </div>
             </div>
 
@@ -120,50 +142,31 @@ export const GroupHubScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openModal('accountUnits')}
-                className="px-2.5 py-2 rounded-xl bg-white text-[#FF1744] text-[11px] font-extrabold flex items-center gap-1 shadow-xs"
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-xs font-extrabold flex items-center gap-1.5 transition-colors"
               >
-                <Link2 className="w-3.5 h-3.5" />
+                <User className="w-3.5 h-3.5 text-[#10B981]" />
                 <span>Tài khoản</span>
               </button>
               <button
                 type="button"
                 onClick={() => void signOutAccount()}
                 title="Đăng xuất"
-                className="p-2 rounded-xl bg-white/20 hover:bg-white/30 text-white"
+                className="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-[#FF1744] transition-colors"
               >
                 <LogOut className="w-4 h-4" />
               </button>
             </div>
           </div>
+        </header>
 
-          {/* Personal Account Code Pill */}
-          <div className="bg-black/15 border border-white/20 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[11px] font-semibold text-white/80 shrink-0">
-                Mã cá nhân:
-              </span>
-              <span className="text-xs font-black tracking-widest truncate">
-                {authUser.accountCode}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopyAccountCode()}
-              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-slate-900 text-[11px] font-extrabold hover:bg-slate-100"
-            >
-              <Copy className="w-3 h-3 text-[#10B981]" />
-              <span>Chép</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="p-4 space-y-4 flex-1">
+        {/* Main Content */}
+        <main className="flex-1 px-4 py-4 flex flex-col gap-4">
           {/* 1. Pending Invitations */}
           {pendingInvitations.length > 0 && (
-            <div className="space-y-2">
+            <section className="space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
-                  <Mail className="w-4 h-4 text-[#10B981]" />
+                  <Mail className="w-3.5 h-3.5 text-[#10B981]" />
                   <span>Lời mời ({pendingInvitations.length})</span>
                 </div>
                 <button
@@ -172,21 +175,21 @@ export const GroupHubScreen: React.FC = () => {
                   className="text-[11px] font-bold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  Làm mới
+                  <span>Làm mới</span>
                 </button>
               </div>
 
               {pendingInvitations.map((inv) => (
                 <div
                   key={inv.id}
-                  className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/70 p-3 shadow-xs flex items-center justify-between gap-2"
+                  className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 flex items-center justify-between gap-2.5 shadow-[0_1px_3px_rgba(16,185,129,0.08)]"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-black text-emerald-950 truncate">
+                    <div className="text-sm font-black text-slate-900 truncate">
                       {inv.unitName}
                     </div>
                     <div className="text-[11px] text-emerald-800 truncate">
-                      Mời bởi {inv.invitedByName}
+                      Từ {inv.invitedByName}
                     </div>
                   </div>
                   <div className="flex gap-1.5 shrink-0">
@@ -201,254 +204,209 @@ export const GroupHubScreen: React.FC = () => {
                           setBusy(false);
                         }
                       }}
-                      className="px-3 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center gap-1"
+                      className="px-3 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold"
                     >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Tham gia</span>
+                      Tham gia
                     </button>
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void declineInvitation(inv.id)}
-                      className="px-2.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-600 text-xs font-bold"
+                      className="px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50"
                     >
                       Từ chối
                     </button>
                   </div>
                 </div>
               ))}
-            </div>
+            </section>
           )}
 
-          {/* 2. Guard Groups List */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
-                <Building2 className="w-4 h-4 text-[#FF1744]" />
-                <span>Nhóm gác ({visibleUnits.length})</span>
+          {/* 2. Guard Groups List OR Clean Empty State */}
+          {visibleUnits.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-10">
+              <div className="w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-100 text-[#10B981] flex items-center justify-center shadow-xs mb-4">
+                <Building2 className="w-8 h-8" />
               </div>
-              {pendingInvitations.length === 0 && (
+              <h2 className="text-base font-black text-slate-900">
+                Chưa có nhóm gác
+              </h2>
+              <p className="text-xs text-slate-500 mt-1 max-w-[260px]">
+                Tạo nhóm mới làm Quản trị viên hoặc nhập mã nhóm để tham gia
+              </p>
+
+              <div className="w-full max-w-[320px] grid grid-cols-2 gap-2.5 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setSheetMode('create')}
+                  className="py-3 px-4 rounded-xl bg-gradient-to-r from-[#FF1744] to-[#E11D48] hover:opacity-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition-opacity"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Tạo nhóm</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSheetMode('join')}
+                  className="py-3 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                >
+                  <KeyRound className="w-4 h-4 text-[#10B981]" />
+                  <span>Nhập mã</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void refreshGroupHub()}
+                className="mt-5 inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-400 hover:text-slate-700 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Kiểm tra lời mời</span>
+              </button>
+            </div>
+          ) : (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-xs font-extrabold text-slate-500 uppercase tracking-wider">
+                  Nhóm gác · {visibleUnits.length}
+                </span>
                 <button
                   type="button"
                   onClick={() => void refreshGroupHub()}
                   className="text-[11px] font-bold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  Làm mới
+                  <span>Làm mới</span>
                 </button>
-              )}
-            </div>
-
-            {visibleUnits.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-dashed border-slate-300 py-5 px-4 text-center text-xs font-semibold text-slate-500">
-                Chưa có nhóm gác nào
               </div>
-            ) : (
+
               <div className="space-y-2.5">
                 {visibleUnits.map((u) => {
                   const isGroupAdmin = u.role === 'admin';
+                  const monogram = u.unitName.trim().charAt(0).toUpperCase() || 'G';
+                  const identityLabel = u.isGuest
+                    ? 'Khách'
+                    : u.linkedPersonName || 'Chưa chọn tên';
+
                   return (
                     <div
                       key={u.unitId}
-                      className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-2.5"
+                      onClick={() => void enterUnit(u.unitId)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          void enterUnit(u.unitId);
+                        }
+                      }}
+                      className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] hover:border-emerald-300 active:scale-[0.99] transition-all cursor-pointer flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-11 h-11 rounded-xl flex items-center justify-center font-black text-base shrink-0 ${
+                            isGroupAdmin
+                              ? 'bg-emerald-50 text-[#10B981] border border-emerald-200/70'
+                              : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {monogram}
+                        </div>
                         <div className="min-w-0">
                           <div className="text-sm font-black text-slate-900 truncate">
                             {u.unitName}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <div className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
-                                isGroupAdmin
-                                  ? 'bg-[#FF1744]/10 text-[#FF1744]'
-                                  : 'bg-slate-100 text-slate-700'
-                              }`}
-                            >
-                              {u.isOwner ? (
-                                <Crown className="w-3 h-3" />
-                              ) : (
-                                <Shield className="w-3 h-3" />
-                              )}
-                              {isGroupAdmin ? 'Quản trị viên' : 'Thành viên'}
-                            </span>
-
-                            {u.isGuest ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-bold">
-                                <UserX className="w-3 h-3" />
-                                Khách
-                              </span>
-                            ) : u.linkedPersonName ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 text-[10px] font-bold">
-                                <UserCheck className="w-3 h-3" />
-                                {u.linkedPersonName}
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 text-[10px] font-bold">
-                                Chưa chọn tên
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => void toggleHideUnit(u.unitId, true)}
-                            title="Ẩn nhóm"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                          >
-                            <EyeOff className="w-4 h-4" />
-                          </button>
-                          {isGroupAdmin && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openConfirm({
-                                  title: `Xóa nhóm "${u.unitName}"`,
-                                  message: 'Toàn bộ lịch và thành viên nhóm sẽ bị xóa.',
-                                  confirmLabel: 'Xóa nhóm',
-                                  tone: 'danger',
-                                  onConfirm: () => void deleteUnitById(u.unitId),
-                                })
+                              className={
+                                isGroupAdmin ? 'text-[#FF1744] font-bold' : ''
                               }
-                              title="Xóa nhóm"
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                             >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
+                              {isGroupAdmin ? 'Quản trị' : 'Thành viên'}
+                            </span>
+                            <span className="mx-1.5 text-slate-300">•</span>
+                            <span
+                              className={
+                                u.isGuest || !u.linkedPersonName
+                                  ? 'text-amber-600'
+                                  : 'text-emerald-700'
+                              }
+                            >
+                              {identityLabel}
+                            </span>
+                          </div>
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => void enterUnit(u.unitId)}
-                        className="w-full py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                      <div
+                        className="flex items-center gap-1 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <span>Vào xem lịch</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => void toggleHideUnit(u.unitId, true)}
+                          title="Ẩn nhóm"
+                          className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                        >
+                          <EyeOff className="w-4 h-4" />
+                        </button>
+                        {isGroupAdmin && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openConfirm({
+                                title: `Xóa nhóm "${u.unitName}"`,
+                                message: 'Toàn bộ lịch và thành viên nhóm sẽ bị xóa.',
+                                confirmLabel: 'Xóa nhóm',
+                                tone: 'danger',
+                                onConfirm: () => void deleteUnitById(u.unitId),
+                              })
+                            }
+                            title="Xóa nhóm"
+                            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                        <ChevronRight className="w-4 h-4 text-slate-300 ml-0.5" />
+                      </div>
                     </div>
                   );
                 })}
               </div>
-            )}
-          </div>
+            </section>
+          )}
 
-          {/* 3. Create or Join Card */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-3">
-            <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
-              <button
-                type="button"
-                onClick={() => setActionTab('create')}
-                className={`py-2 rounded-[10px] text-xs font-extrabold transition-all ${
-                  actionTab === 'create'
-                    ? 'bg-white text-[#111318] shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Tạo nhóm
-              </button>
-              <button
-                type="button"
-                onClick={() => setActionTab('join')}
-                className={`py-2 rounded-[10px] text-xs font-extrabold transition-all ${
-                  actionTab === 'join'
-                    ? 'bg-white text-[#111318] shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Tham gia
-              </button>
-            </div>
-
-            {actionTab === 'create' ? (
-              <form onSubmit={handleCreate} className="space-y-2.5">
-                <input
-                  type="text"
-                  required
-                  placeholder="Tên nhóm gác..."
-                  value={unitName}
-                  onChange={(e) => setUnitName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744]"
-                />
-
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={useSampleData}
-                    onChange={(e) => setUseSampleData(e.target.checked)}
-                    className="w-4 h-4 accent-[#FF1744]"
-                  />
-                  <span>Nạp dữ liệu mẫu 2026</span>
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-2.5 rounded-xl bg-[#FF1744] hover:bg-[#D5002F] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>Tạo nhóm</span>
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleJoin} className="space-y-2.5">
-                <input
-                  type="text"
-                  required
-                  placeholder="Mã nhóm (vd: GAC-XXXX)"
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-extrabold tracking-widest uppercase outline-none focus:ring-2 focus:ring-[#10B981]"
-                />
-
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
-                >
-                  <KeyRound className="w-4 h-4" />
-                  <span>Tham gia nhóm</span>
-                </button>
-              </form>
-            )}
-          </div>
-
-          {/* 4. Hidden Groups Section */}
+          {/* 3. Hidden Groups Section */}
           {hiddenUnits.length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <section className="pt-1">
               <button
                 type="button"
                 onClick={() => setShowHidden((v) => !v)}
-                className="w-full px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-600 hover:bg-slate-50"
+                className="w-full py-2 flex items-center justify-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600"
               >
-                <span className="inline-flex items-center gap-1.5">
-                  <EyeOff className="w-3.5 h-3.5 text-slate-400" />
-                  Nhóm đã ẩn ({hiddenUnits.length})
-                </span>
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Nhóm đã ẩn ({hiddenUnits.length})</span>
                 {showHidden ? (
-                  <ChevronUp className="w-4 h-4 text-slate-400" />
+                  <ChevronUp className="w-3.5 h-3.5" />
                 ) : (
-                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                  <ChevronDown className="w-3.5 h-3.5" />
                 )}
               </button>
 
               {showHidden && (
-                <div className="px-4 pb-3 pt-1 border-t border-slate-100 space-y-2">
+                <div className="mt-2 space-y-2">
                   {hiddenUnits.map((u) => (
                     <div
                       key={u.unitId}
-                      className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
+                      className="flex items-center justify-between gap-2 bg-white border border-slate-200/80 rounded-xl px-3.5 py-2.5"
                     >
-                      <span className="text-xs font-bold text-slate-800 truncate">
+                      <span className="text-xs font-bold text-slate-700 truncate">
                         {u.unitName}
                       </span>
                       <button
                         type="button"
                         onClick={() => void toggleHideUnit(u.unitId, false)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-extrabold hover:bg-emerald-100 shrink-0"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-extrabold hover:bg-emerald-100 shrink-0"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Hiện lại</span>
@@ -457,9 +415,108 @@ export const GroupHubScreen: React.FC = () => {
                   ))}
                 </div>
               )}
-            </div>
+            </section>
           )}
-        </div>
+        </main>
+
+        {/* Pinned Bottom Action Bar (when groups exist) */}
+        {visibleUnits.length > 0 && (
+          <footer className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-4 py-3 safe-bottom">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSheetMode('create')}
+                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#FF1744] to-[#E11D48] hover:opacity-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tạo nhóm</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSheetMode('join')}
+                className="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-xs font-extrabold flex items-center justify-center gap-1.5"
+              >
+                <KeyRound className="w-4 h-4 text-[#10B981]" />
+                <span>Nhập mã</span>
+              </button>
+            </div>
+          </footer>
+        )}
+
+        {/* Create Group BottomSheet */}
+        <BottomSheet
+          open={sheetMode === 'create'}
+          onClose={() => setSheetMode(null)}
+          title="Tạo nhóm gác mới"
+          headerClassName="bg-[#FF1744] text-white"
+        >
+          <form onSubmit={handleCreate} className="p-4 space-y-3.5">
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                Tên nhóm gác
+              </label>
+              <input
+                type="text"
+                required
+                autoFocus
+                placeholder="Ví dụ: Trạm K5, Đại đội 1..."
+                value={unitName}
+                onChange={(e) => setUnitName(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3.5 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FF1744]"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={useSampleData}
+                onChange={(e) => setUseSampleData(e.target.checked)}
+                className="w-4 h-4 accent-[#FF1744]"
+              />
+              <span>Nạp dữ liệu mẫu 2026</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#FF1744] to-[#E11D48] disabled:opacity-60 text-white text-xs font-extrabold"
+            >
+              Tạo nhóm
+            </button>
+          </form>
+        </BottomSheet>
+
+        {/* Join Group BottomSheet */}
+        <BottomSheet
+          open={sheetMode === 'join'}
+          onClose={() => setSheetMode(null)}
+          title="Tham gia bằng mã nhóm"
+        >
+          <form onSubmit={handleJoin} className="p-4 space-y-3.5">
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                Mã nhóm gác
+              </label>
+              <input
+                type="text"
+                required
+                autoFocus
+                placeholder="GAC-XXXX"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3.5 py-2.5 text-sm font-extrabold tracking-widest uppercase outline-none focus:ring-2 focus:ring-[#10B981]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-3 rounded-xl bg-[#10B981] hover:bg-[#059669] disabled:opacity-60 text-white text-xs font-extrabold"
+            >
+              Tham gia nhóm
+            </button>
+          </form>
+        </BottomSheet>
       </div>
     </div>
   );
