@@ -267,7 +267,7 @@ export const GroupHubScreen: React.FC = () => {
                   className="py-3 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition-colors"
                 >
                   <KeyRound className="w-4 h-4 text-[#10B981]" />
-                  <span>Nhập mã</span>
+                  <span>Tham gia</span>
                 </button>
               </div>
 
@@ -428,7 +428,7 @@ export const GroupHubScreen: React.FC = () => {
 
         {/* Pinned Bottom Action Bar (when groups exist) */}
         {visibleUnits.length > 0 && (
-          <footer className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-4 py-3 safe-bottom">
+          <footer className="sticky bottom-4 z-20 mx-4 mb-5 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/90 p-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.08)] safe-bottom">
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
@@ -444,7 +444,7 @@ export const GroupHubScreen: React.FC = () => {
                 className="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-xs font-extrabold flex items-center justify-center gap-1.5"
               >
                 <KeyRound className="w-4 h-4 text-[#10B981]" />
-                <span>Nhập mã</span>
+                <span>Tham gia</span>
               </button>
             </div>
           </footer>
@@ -497,18 +497,18 @@ export const GroupHubScreen: React.FC = () => {
         <BottomSheet
           open={sheetMode === 'join'}
           onClose={() => setSheetMode(null)}
-          title="Tham gia bằng mã"
+          title="Tham gia nhóm"
         >
           <form onSubmit={handleJoin} className="p-4 space-y-3.5">
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1.5">
-                Mã nhóm (GAC-XXXX) hoặc mã 5 số
+                Mã nhóm (GAC-XXXX) hoặc mã đăng nhập
               </label>
               <input
                 type="text"
                 required
                 autoFocus
-                placeholder="GAC-XXXX hoặc 12345"
+                placeholder="GAC-XXXX hoặc mã số..."
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3.5 py-2.5 text-sm font-extrabold tracking-widest uppercase outline-none focus:ring-2 focus:ring-[#10B981]"

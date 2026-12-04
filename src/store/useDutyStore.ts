@@ -1416,7 +1416,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     const s = get();
     if (!s.authUser) return false;
     const trimmed = inviteCode.trim();
-    if (/^\d{5}$/.test(trimmed)) {
+    if (/^\d{1,5}$/.test(trimmed) && trimmed !== '0') {
       try {
         const membership = await unitService.redeemUnitAccessCode(
           trimmed,

@@ -396,33 +396,45 @@ export const LookupScreen: React.FC = () => {
                         }`}
                       >
                         <td className="pl-3 pr-1 py-2.5 text-center">
-                          {isAdmin && activeUnitId && accessCodeMap.has(p.name) ? (
-                            (() => {
-                              const issued = accessCodeMap.get(p.name)!;
-                              const isCopied = copiedPerson === p.name;
-                              return (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleCopyAccessCode(p.name, issued.code);
-                                  }}
-                                  title="Chạm để chép mã đăng nhập"
-                                  className={`inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-lg text-[10px] font-mono font-extrabold whitespace-nowrap transition-colors ${
-                                    isCopied
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                                  }`}
-                                >
-                                  <span>{issued.code}</span>
-                                  {isCopied ? (
-                                    <Check className="w-2.5 h-2.5 shrink-0" />
-                                  ) : (
-                                    <Copy className="w-2.5 h-2.5 shrink-0" />
-                                  )}
-                                </button>
-                              );
-                            })()
+                          {isAdmin && activeUnitId ? (
+                            accessCodeMap.has(p.name) ? (
+                              (() => {
+                                const issued = accessCodeMap.get(p.name)!;
+                                const isCopied = copiedPerson === p.name;
+                                const isZero = issued.code === '0';
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleCopyAccessCode(p.name, issued.code);
+                                    }}
+                                    title="Chạm để chép mã đăng nhập"
+                                    className={`inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-lg text-[10px] font-mono font-extrabold whitespace-nowrap transition-colors ${
+                                      isCopied
+                                        ? 'bg-emerald-600 text-white'
+                                        : isZero
+                                        ? 'bg-[#FF1744] text-white hover:bg-rose-600'
+                                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                                    }`}
+                                  >
+                                    <span>{issued.code}</span>
+                                    {isCopied ? (
+                                      <Check className="w-2.5 h-2.5 shrink-0" />
+                                    ) : (
+                                      <Copy className="w-2.5 h-2.5 shrink-0" />
+                                    )}
+                                  </button>
+                                );
+                              })()
+                            ) : (
+                              <span
+                                title="Đã thu hồi mã đăng nhập"
+                                className="inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-400"
+                              >
+                                —
+                              </span>
+                            )
                           ) : (
                             <span
                               className={`inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-lg text-[11px] font-black tabular-nums ${
@@ -650,7 +662,7 @@ export const LookupScreen: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     <KeyRound className="w-4 h-4 text-[#059669]" />
                     <span className="text-xs font-extrabold text-slate-900">
-                      Mã 5 số (Đăng nhập nhanh)
+                      Mã đăng nhập nhanh
                     </span>
                   </div>
                   <span className="text-[10px] font-semibold text-slate-500">

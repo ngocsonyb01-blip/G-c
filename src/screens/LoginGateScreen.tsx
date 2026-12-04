@@ -124,18 +124,13 @@ export const LoginGateScreen: React.FC = () => {
         setLegacyStep('secret');
         return;
       }
-      if (/^\d{5}$/.test(trimmed) || !/^\d+$/.test(trimmed)) {
-        setBusy(true);
-        try {
-          const ok = await loginWithAccessCode(trimmed);
-          if (ok) setCode('');
-        } finally {
-          setBusy(false);
-        }
-        return;
+      setBusy(true);
+      try {
+        const ok = await loginWithAccessCode(trimmed);
+        if (ok) setCode('');
+      } finally {
+        setBusy(false);
       }
-      const ok = submitAdminLogin(trimmed);
-      if (ok) setCode('');
       return;
     }
     const ok = submitAdminLogin('0', secret);
@@ -429,7 +424,7 @@ export const LoginGateScreen: React.FC = () => {
                     <input
                       type="text"
                       inputMode="numeric"
-                      placeholder="Nhập mã 5 số..."
+                      placeholder="Nhập mã đăng nhập..."
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
                       className="flex-1 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3 py-2 text-sm font-mono font-bold tracking-widest outline-none focus:ring-2 focus:ring-[#10B981]"
