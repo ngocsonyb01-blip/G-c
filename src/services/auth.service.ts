@@ -322,9 +322,22 @@ export const authService = {
       return acc ? toProfileFromTest(acc) : null;
     }
 
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) return null;
-    return resolveSupabaseProfile(data.user);
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session?.user) return null;
+
+    if (typeof window !== 'undefined' && window.location.search.includes('code=')) {
+      try {
+        window.history.replaceState(
+          {},
+          '',
+          `${window.location.origin}${window.location.pathname}`
+        );
+      } catch {
+        // Ignore history errors
+      }
+    }
+
+    return resolveSupabaseProfile(data.session.user);
   },
 
   onAuthStateChange(cb: AuthListener): () => void {
@@ -335,10 +348,43 @@ export const authService = {
       };
     }
 
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      void resolveSupabaseProfile(session?.user ?? null).then(cb);
+    let unsubscribed = false;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      // Khi URL đang có ?code= từ OAuth redirect, chờ SIGNED_IN sau khi đổi code PKCE xong
+      if (
+        event === 'INITIAL_SESSION' &&
+        !session &&
+        typeof window !== 'undefined' &&
+        window.location.search.includes('code=')
+      ) {
+        return;
+      }
+
+      // Tránh Navigator Lock deadlock của Supabase JS v2 khi gọi RPC bên trong onAuthStateChange
+      setTimeout(() => {
+        if (unsubscribed) return;
+        if (
+          session &&
+          typeof window !== 'undefined' &&
+          window.location.search.includes('code=')
+        ) {
+          try {
+            window.history.replaceState(
+              {},
+              '',
+              `${window.location.origin}${window.location.pathname}`
+            );
+          } catch {
+            // Ignore history errors
+          }
+        }
+        void resolveSupabaseProfile(session?.user ?? null).then((profile) => {
+          if (!unsubscribed) cb(profile);
+        });
+      }, 0);
     });
     return () => {
+      unsubscribed = true;
       data.subscription.unsubscribe();
     };
   },
@@ -491,6 +537,9 @@ export const authService = {
       provider,
       options: {
         redirectTo: getOAuthRedirectUrl() || undefined,
+        ...(provider === 'google'
+          ? { queryParams: { prompt: 'select_account' } }
+          : {}),
       },
     });
     if (error) {

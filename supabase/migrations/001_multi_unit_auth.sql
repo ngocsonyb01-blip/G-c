@@ -178,7 +178,7 @@ create policy "unit_invitations_select_participant"
   using (
     public.is_unit_member(unit_id)
     or target_user_id = auth.uid()
-    or lower(coalesce(target_email, '')) = lower(coalesce((select email from auth.users where id = auth.uid()), ''))
+    or lower(coalesce(target_email, '')) = lower(coalesce(auth.jwt() ->> 'email', ''))
   );
 
 -- RPC: Ensure personal account profile & code (TK-XXXXXX)
