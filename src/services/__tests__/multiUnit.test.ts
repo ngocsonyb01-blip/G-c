@@ -444,6 +444,9 @@ describe('Guard Group Invitations, Identity Assignment, Hide/Delete & Auth Linki
       expect(useDutyStore.getState().activeUnitId).toBe(unitId);
       expect(useDutyStore.getState().isAdmin).toBe(false);
       expect(useDutyStore.getState().currentUser?.name).toBe(targetName);
+      expect(useDutyStore.getState().currentUser?.fullName).toBe(
+        people[0].fullName || people[0].name
+      );
       expect(useDutyStore.getState().authUser?.isAnonymous).toBe(true);
 
       await useDutyStore.getState().signOutAccount();
@@ -469,6 +472,7 @@ describe('Guard Group Invitations, Identity Assignment, Hide/Delete & Auth Linki
       const directJoined = await useDutyStore.getState().joinUnit(newPersonCode!.code);
       expect(directJoined).toBe(true);
       expect(useDutyStore.getState().currentUser?.name).toBe('N.T.Mới');
+      expect(useDutyStore.getState().currentUser?.fullName).toBe('Nguyễn Thế Mới');
 
       // 5. Chủ nhóm thu hồi mã của targetName & N.T.Mới & secondPerson
       await useDutyStore.getState().signOutAccount();

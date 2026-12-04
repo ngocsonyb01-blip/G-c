@@ -425,6 +425,25 @@ function buildInitialUnitState(
 
 let activeRedeemInProgress = false;
 
+function resolveRosterFullName(
+  personnel: Person[],
+  linkedShortName: string | undefined,
+  fallbackFullName: string,
+  isGuest?: boolean
+): string {
+  if (isGuest) {
+    return fallbackFullName || 'Khách';
+  }
+  const target = linkedShortName?.trim();
+  if (target) {
+    const matched = personnel.find((p) => p.name === target);
+    if (matched) {
+      return matched.fullName || matched.name;
+    }
+  }
+  return fallbackFullName;
+}
+
 function applyActiveUnitSubscription(
   unit: UnitMembership,
   authUser: AuthUserProfile,
@@ -440,6 +459,12 @@ function applyActiveUnitSubscription(
   const displayShortName = unit.isGuest
     ? 'Khách'
     : unit.linkedPersonName || formatShortNameFromFull(authUser.fullName) || authUser.fullName;
+  const displayFullName = resolveRosterFullName(
+    unitState.personnel,
+    unit.linkedPersonName,
+    authUser.fullName,
+    unit.isGuest
+  );
 
   saveUserSeenSnapshot(notifUserKey, unitState.sheets, displayShortName);
   void notificationService.init();
@@ -466,7 +491,7 @@ function applyActiveUnitSubscription(
     currentUser: {
       code: isUnitAdmin ? '0' : 'M',
       name: displayShortName,
-      fullName: authUser.fullName,
+      fullName: displayFullName,
       isAdmin: isUnitAdmin,
     },
     lookupPerson:
@@ -523,10 +548,23 @@ function applyActiveUnitSubscription(
 
     const curActive = st.activeSheetId;
     const keepCur = remote.sheets.some((m) => m.id === curActive);
+    const activeUnit = st.units.find((u) => u.unitId === unit.unitId);
+    const nextCurUser = st.currentUser
+      ? {
+          ...st.currentUser,
+          fullName: resolveRosterFullName(
+            remote.personnel,
+            activeUnit?.linkedPersonName || st.currentUser.name,
+            st.authUser?.fullName || st.currentUser.fullName,
+            activeUnit?.isGuest
+          ),
+        }
+      : st.currentUser;
     useDutyStore.setState({
       personnel: remote.personnel,
       sheets: remote.sheets,
       activeSheetId: keepCur ? curActive : getDefaultActiveSheetId(remote.sheets),
+      currentUser: nextCurUser,
       syncStatus: 'synced',
     });
   };
@@ -1022,13 +1060,19 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
           : activeUnit?.linkedPersonName ||
             formatShortNameFromFull(profile.fullName) ||
             profile.fullName;
+        const nextFullName = resolveRosterFullName(
+          currentState.personnel,
+          activeUnit?.linkedPersonName,
+          profile.fullName,
+          activeUnit?.isGuest
+        );
         set({
           authUser: profile,
           authLoading: false,
           currentUser: currentState.currentUser
             ? {
                 ...currentState.currentUser,
-                fullName: profile.fullName,
+                fullName: nextFullName,
                 name: nextShortName,
               }
             : currentState.currentUser,
@@ -1208,10 +1252,18 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
         activeUnit?.linkedPersonName ||
         formatShortNameFromFull(res.profile.fullName) ||
         res.profile.fullName;
+      const nextFull = st.activeUnitId
+        ? resolveRosterFullName(
+            st.personnel,
+            activeUnit?.linkedPersonName,
+            res.profile.fullName,
+            activeUnit?.isGuest
+          )
+        : res.profile.fullName;
       set({
         authUser: res.profile,
         currentUser: st.currentUser
-          ? { ...st.currentUser, fullName: res.profile.fullName, name: nextShort }
+          ? { ...st.currentUser, fullName: nextFull, name: nextShort }
           : st.currentUser,
       });
     }
@@ -1555,6 +1607,12 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     const activeUnit = nextUnits.find((u) => u.unitId === s.activeUnitId);
     const nextName =
       personName || formatShortNameFromFull(s.authUser.fullName) || s.authUser.fullName;
+    const nextFullName = resolveRosterFullName(
+      s.personnel,
+      personName || undefined,
+      s.authUser.fullName,
+      false
+    );
     const nextMembers = s.unitMembers.map((m) =>
       m.userId === s.authUser?.id
         ? { ...m, linkedPersonName: personName || undefined, isGuest: false }
@@ -1565,11 +1623,11 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       unitMembers: nextMembers,
       activeModal: s.activeModal === 'memberIdentity' ? null : s.activeModal,
       currentUser: s.currentUser
-        ? { ...s.currentUser, name: nextName }
+        ? { ...s.currentUser, name: nextName, fullName: nextFullName }
         : {
             code: activeUnit?.role === 'admin' ? '0' : 'M',
             name: nextName,
-            fullName: s.authUser.fullName,
+            fullName: nextFullName,
             isAdmin: activeUnit?.role === 'admin',
           },
       lookupPerson: personName || s.lookupPerson,
@@ -1648,12 +1706,18 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       : s.units;
     const nextName =
       clean || formatShortNameFromFull(s.authUser.fullName) || s.authUser.fullName;
+    const nextFullName = resolveRosterFullName(
+      s.personnel,
+      clean || undefined,
+      s.authUser.fullName,
+      false
+    );
     set({
       unitMembers: nextMembers,
       units: nextUnits,
       currentUser:
         isSelf && s.currentUser
-          ? { ...s.currentUser, name: nextName }
+          ? { ...s.currentUser, name: nextName, fullName: nextFullName }
           : s.currentUser,
       lookupPerson: isSelf && clean ? clean : s.lookupPerson,
     });
@@ -2487,7 +2551,13 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     const nextPersonnel = s.personnel.map((p) =>
       p.name === shortName ? { ...p, fullName: trimmed || shortName } : p
     );
-    set({ personnel: nextPersonnel });
+    set({
+      personnel: nextPersonnel,
+      currentUser:
+        s.currentUser && s.currentUser.name === shortName
+          ? { ...s.currentUser, fullName: trimmed || shortName }
+          : s.currentUser,
+    });
     persist(get);
     s.showToast('Đã cập nhật tên', 'success');
   },
