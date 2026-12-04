@@ -68,22 +68,21 @@ export const LookupScreen: React.FC = () => {
   const [copiedPerson, setCopiedPerson] = useState<string | null>(null);
   const [issuingAll, setIssuingAll] = useState(false);
   const [showRoster, setShowRoster] = useState(false);
-  const [forecastPerson, setForecastPerson] = useState('');
 
-  const resolvedForecastName =
-    forecastPerson ||
-    (currentUser?.name && personnel.some((p) => p.name === currentUser.name)
-      ? currentUser.name
-      : '');
+  const myRosterPerson = useMemo(
+    () =>
+      currentUser && currentUser.name !== 'Khách'
+        ? personnel.find((p) => p.name === currentUser.name)
+        : undefined,
+    [currentUser, personnel]
+  );
 
   const forecast = useMemo(
     () =>
-      estimateNextMonthForecast(
-        sheets,
-        personnel,
-        resolvedForecastName || undefined
-      ),
-    [sheets, personnel, resolvedForecastName]
+      myRosterPerson
+        ? estimateNextMonthForecast(sheets, personnel, myRosterPerson.name)
+        : null,
+    [sheets, personnel, myRosterPerson]
   );
 
   const activeCount = useMemo(
@@ -159,101 +158,104 @@ export const LookupScreen: React.FC = () => {
             </h3>
           </div>
           <span className="px-2 py-0.5 rounded-lg bg-white/20 border border-white/20 text-[11px] font-black shrink-0">
-            {forecast.nextShortLabel}
+            {forecast ? forecast.nextShortLabel : 'Cá nhân'}
           </span>
         </div>
 
-        <div className="p-4 space-y-3.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-bold text-slate-400">
-                Dự kiến cho quân nhân
+        {forecast ? (
+          <div className="p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-bold text-slate-400">
+                  Dự kiến cho tài khoản của bạn
+                </div>
+                <div className="mt-1 flex items-center gap-2 flex-wrap">
+                  <span className="text-base font-black text-slate-900 truncate">
+                    {forecast.targetFullName}
+                  </span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/70 text-[11px] font-extrabold shrink-0">
+                    {forecast.targetName}
+                  </span>
+                </div>
               </div>
-              <div className="mt-1 flex items-center gap-2">
-                <select
-                  aria-label="Chọn quân nhân ước tính"
-                  value={forecast.targetName}
-                  onChange={(e) => setForecastPerson(e.target.value)}
-                  className="max-w-full rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100/70 px-2.5 py-1.5 text-xs font-extrabold text-slate-900 outline-none focus:ring-2 focus:ring-[#10B981]"
-                >
-                  {personnel.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.fullName || p.name} ({p.name}){!p.active ? ' — Nghỉ' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
 
-            <div className="text-right shrink-0">
-              {forecast.isActive ? (
-                <div className="px-3 py-1.5 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-center">
-                  <div className="text-xl font-black text-[#059669] tabular-nums leading-none">
-                    ~{forecast.estimatedShifts} ca
-                  </div>
-                  {forecast.estimatedRange[0] !== forecast.estimatedRange[1] && (
-                    <div className="text-[10px] font-bold text-emerald-700/80 mt-0.5">
-                      khoảng {forecast.estimatedRange[0]}–{forecast.estimatedRange[1]} ca
+              <div className="text-right shrink-0">
+                {forecast.isActive ? (
+                  <div className="px-3 py-1.5 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-center">
+                    <div className="text-xl font-black text-[#059669] tabular-nums leading-none">
+                      ~{forecast.estimatedShifts} ca
                     </div>
-                  )}
-                </div>
-              ) : (
-                <span className="inline-block px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-bold">
-                  Tạm nghỉ trực
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Thanh tỷ lệ Ngày thường / Cuối tuần */}
-          <div className="space-y-2">
-            <div className="h-2.5 rounded-full overflow-hidden flex bg-slate-100">
-              <div
-                className="bg-[#10B981] transition-all duration-300"
-                style={{ width: `${forecast.weekdayPct}%` }}
-              />
-              <div
-                className="bg-[#FF1744] transition-all duration-300"
-                style={{ width: `${forecast.weekendPct}%` }}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-3 py-2 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-extrabold text-emerald-900">
-                    Ngày thường
+                    {forecast.estimatedRange[0] !== forecast.estimatedRange[1] && (
+                      <div className="text-[10px] font-bold text-emerald-700/80 mt-0.5">
+                        khoảng {forecast.estimatedRange[0]}–{forecast.estimatedRange[1]} ca
+                      </div>
+                    )}
                   </div>
-                  <div className="text-[10px] text-emerald-700/80">CN, T2–T5</div>
-                </div>
-                <span className="text-base font-black text-[#059669] tabular-nums shrink-0">
-                  {forecast.weekdayPct}%
-                </span>
-              </div>
-
-              <div className="rounded-xl bg-rose-50/70 border border-rose-200/70 px-3 py-2 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-extrabold text-rose-900">
-                    Cuối tuần
-                  </div>
-                  <div className="text-[10px] text-rose-700/80">
-                    {forecast.exemptFriSat ? 'Miễn T6/T7' : 'T6, T7'}
-                  </div>
-                </div>
-                <span className="text-base font-black text-[#FF1744] tabular-nums shrink-0">
-                  {forecast.weekendPct}%
-                </span>
+                ) : (
+                  <span className="inline-block px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-bold">
+                    Tạm nghỉ trực
+                  </span>
+                )}
               </div>
             </div>
-          </div>
 
-          <div className="text-[11px] font-medium text-slate-500 pt-0.5 border-t border-slate-100 flex items-center justify-between">
-            <span>{forecast.nextMonthLabel} • {forecast.activePersonnelCount} người trực</span>
-            <span className="font-bold text-slate-700">
-              Hệ số hiện tại: {forecast.heSo.toFixed(2)}
-            </span>
+            {/* Thanh tỷ lệ Ngày thường / Cuối tuần */}
+            <div className="space-y-2">
+              <div className="h-2.5 rounded-full overflow-hidden flex bg-slate-100">
+                <div
+                  className="bg-[#10B981] transition-all duration-300"
+                  style={{ width: `${forecast.weekdayPct}%` }}
+                />
+                <div
+                  className="bg-[#FF1744] transition-all duration-300"
+                  style={{ width: `${forecast.weekendPct}%` }}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-3 py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-extrabold text-emerald-900">
+                      Ngày thường
+                    </div>
+                    <div className="text-[10px] text-emerald-700/80">CN, T2–T5</div>
+                  </div>
+                  <span className="text-base font-black text-[#059669] tabular-nums shrink-0">
+                    {forecast.weekdayPct}%
+                  </span>
+                </div>
+
+                <div className="rounded-xl bg-rose-50/70 border border-rose-200/70 px-3 py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-extrabold text-rose-900">
+                      Cuối tuần
+                    </div>
+                    <div className="text-[10px] text-rose-700/80">
+                      {forecast.exemptFriSat ? 'Miễn T6/T7' : 'T6, T7'}
+                    </div>
+                  </div>
+                  <span className="text-base font-black text-[#FF1744] tabular-nums shrink-0">
+                    {forecast.weekendPct}%
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="text-[11px] font-medium text-slate-500 pt-0.5 border-t border-slate-100 flex items-center justify-between">
+              <span>
+                {forecast.nextMonthLabel} • {forecast.activePersonnelCount} người trực
+              </span>
+              <span className="font-bold text-slate-700">
+                Hệ số hiện tại: {forecast.heSo.toFixed(2)}
+              </span>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="p-4 text-xs font-medium text-slate-500 leading-relaxed">
+            Tài khoản hiện đang ở chế độ Khách hoặc chưa gắn tên trong Biên chế. Hãy chọn tên của bạn trong mục{' '}
+            <span className="font-bold text-slate-700">Tài khoản</span> để xem ước tính ca gác tháng tới.
+          </div>
+        )}
       </div>
 
       {/* 2. Mục Biên chế (thu gọn mặc định, bấm vào mới mở danh sách) */}

@@ -5,7 +5,7 @@ import { SCHEDULES_2026_SEED } from './schedules2026.seed';
  * Danh sách quân số được miễn ca tối Thứ 6 & Thứ 7.
  * Theo quy tắc nghiệp vụ: "Sơn Tk" miễn tối T6/T7, bù đủ ca vào CN–T5.
  */
-export const EXEMPT_FRI_SAT_NAMES = new Set<string>(['Sơn Tk']);
+export const EXEMPT_FRI_SAT_NAMES = new Set<string>();
 
 /**
  * Trích xuất danh sách quân số thực tế từ 12 tháng 2026 và gắn trạng thái mặc định.
