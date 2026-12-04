@@ -123,6 +123,7 @@ function toProfileFromTest(acc: StoredTestAccount): AuthUserProfile {
     fullName: acc.fullName,
     linkedProviders: [...acc.linkedProviders],
     providerEmails,
+    isAnonymous: acc.linkedProviders.length === 0 && !acc.email,
   };
 }
 
@@ -168,6 +169,10 @@ function mapSupabaseUserBase(user: User): AuthUserProfile {
   const fullName =
     meta.full_name || meta.name || user.email?.split('@')[0] || 'Thành viên';
 
+  const isAnon =
+    Boolean((user as { is_anonymous?: boolean }).is_anonymous) ||
+    (list.length === 0 && !user.email);
+
   return {
     id: user.id,
     accountCode: deriveFallbackCode(user.id),
@@ -176,6 +181,7 @@ function mapSupabaseUserBase(user: User): AuthUserProfile {
     linkedProviders: list,
     providerEmails,
     avatarUrl: meta.avatar_url || meta.picture,
+    isAnonymous: isAnon,
   };
 }
 
@@ -183,6 +189,13 @@ async function resolveSupabaseProfile(user: User | null): Promise<AuthUserProfil
   if (!user) return null;
   const base = mapSupabaseUserBase(user);
   try {
+    if (!base.isAnonymous) {
+      try {
+        await supabase.rpc('sync_verified_account_memberships');
+      } catch {
+        // Ignore if migration 003 hasn't been applied yet
+      }
+    }
     const { data, error } = await supabase.rpc('ensure_user_profile', {
       p_account_code: generateAccountCode(),
       p_full_name: base.fullName,

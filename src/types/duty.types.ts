@@ -140,6 +140,7 @@ export interface AuthUserProfile {
   linkedProviders: AuthProviderId[];
   providerEmails?: Partial<Record<AuthProviderId, string>>;
   avatarUrl?: string;
+  isAnonymous?: boolean;
 }
 
 export type UnitRole = 'admin' | 'member';
@@ -164,6 +165,7 @@ export interface UnitMemberRecord {
   linkedPersonName?: string;
   isOwner?: boolean;
   isGuest?: boolean;
+  isVerifiedAccount?: boolean;
   joinedAt?: string;
 }
 

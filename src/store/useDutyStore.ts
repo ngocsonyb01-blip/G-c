@@ -168,8 +168,12 @@ interface DutyStoreState extends AppState {
   loadActiveUnitMembers: () => Promise<void>;
   loadActiveUnitPendingInvitations: () => Promise<void>;
   loadActiveUnitAccessCodes: () => Promise<void>;
-  issuePersonAccessCode: (personName: string, rotate?: boolean) => Promise<UnitAccessCode | null>;
-  issueAllPersonnelAccessCodes: () => Promise<number>;
+  issuePersonAccessCode: (
+    personName: string,
+    rotate?: boolean,
+    silent?: boolean
+  ) => Promise<UnitAccessCode | null>;
+  issueAllPersonnelAccessCodes: (silent?: boolean) => Promise<number>;
   revokePersonAccessCode: (personName: string) => Promise<boolean>;
   renameActiveUnit: (newName: string) => Promise<boolean>;
   regenerateActiveUnitInviteCode: () => Promise<boolean>;
@@ -1134,6 +1138,10 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     }
     if (res.profile) {
       set({ authUser: res.profile });
+      await unitService.promoteVerifiedMember(res.profile.id, res.profile.email);
+      if (get().activeUnitId) {
+        void get().loadActiveUnitMembers();
+      }
       get().showToast(
         `Đã liên kết với ${provider === 'google' ? 'Google' : 'Facebook'}!`,
         'success'
@@ -1178,6 +1186,10 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     }
     if (res.profile) {
       set({ authUser: res.profile });
+      await unitService.promoteVerifiedMember(res.profile.id, res.profile.email);
+      if (get().activeUnitId) {
+        void get().loadActiveUnitMembers();
+      }
     }
     get().showToast('Đã lưu đăng nhập Email & mật khẩu cho tài khoản!', 'success');
     return true;
@@ -1339,6 +1351,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       const nextUnits = [...s.units, membership];
       set({ units: nextUnits, activeModal: null });
       applyActiveUnitSubscription(membership, s.authUser, initState);
+      void get().issueAllPersonnelAccessCodes(true);
       s.showToast(`Đã tạo nhóm gác "${membership.unitName}"`, 'success');
       return true;
     } catch (err) {
@@ -1350,6 +1363,29 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
   joinUnit: async (inviteCode) => {
     const s = get();
     if (!s.authUser) return false;
+    const trimmed = inviteCode.trim();
+    if (/^\d{5}$/.test(trimmed)) {
+      try {
+        const membership = await unitService.redeemUnitAccessCode(
+          trimmed,
+          s.authUser.id
+        );
+        const nextUnits = [
+          ...s.units.filter((u) => u.unitId !== membership.unitId),
+          membership,
+        ];
+        set({ units: nextUnits });
+        await get().enterUnit(membership.unitId);
+        s.showToast(
+          `Đã vào nhóm "${membership.unitName}" (${membership.linkedPersonName || s.authUser.fullName})`,
+          'success'
+        );
+        return true;
+      } catch (err) {
+        s.showToast((err as Error).message || 'Mã đăng nhập không hợp lệ', 'error');
+        return false;
+      }
+    }
     try {
       const membership = await unitService.joinUnitByCode(s.authUser.id, inviteCode, {
         displayName: s.authUser.fullName,
@@ -1707,7 +1743,7 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     }
   },
 
-  issuePersonAccessCode: async (personName, rotate = false) => {
+  issuePersonAccessCode: async (personName, rotate = false, silent = false) => {
     const s = get();
     if (!s.activeUnitId || !s.isAdmin || !s.authUser) return null;
     try {
@@ -1730,29 +1766,35 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       if (rotate) {
         void get().loadActiveUnitMembers();
       }
-      get().showToast(
-        rotate
-          ? `Đã đổi mã đăng nhập mới cho ${created.personName}: ${created.code}`
-          : `Đã cấp mã cho ${created.personName}: ${created.code}`,
-        'success'
-      );
+      if (!silent) {
+        get().showToast(
+          rotate
+            ? `Đã đổi mã đăng nhập mới cho ${created.personName}: ${created.code}`
+            : `Đã cấp mã cho ${created.personName}: ${created.code}`,
+          'success'
+        );
+      }
       return created;
     } catch (err) {
-      get().showToast(
-        (err as Error).message || 'Không thể cấp mã đăng nhập',
-        'error'
-      );
+      if (!silent) {
+        get().showToast(
+          (err as Error).message || 'Không thể cấp mã đăng nhập',
+          'error'
+        );
+      }
       return null;
     }
   },
 
-  issueAllPersonnelAccessCodes: async () => {
+  issueAllPersonnelAccessCodes: async (silent = false) => {
     const s = get();
     if (!s.activeUnitId || !s.isAdmin || !s.authUser) return 0;
     const existingSet = new Set(s.unitAccessCodes.map((c) => c.personName));
     const missing = s.personnel.filter((p) => !existingSet.has(p.name));
     if (missing.length === 0) {
-      get().showToast('Tất cả quân nhân trong danh sách đã có mã đăng nhập.', 'info');
+      if (!silent) {
+        get().showToast('Tất cả quân nhân trong danh sách đã có mã đăng nhập.', 'info');
+      }
       return 0;
     }
     try {
@@ -1775,13 +1817,17 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
           ),
         };
       });
-      get().showToast(`Đã cấp mã đăng nhập cho ${createdList.length} quân nhân`, 'success');
+      if (!silent) {
+        get().showToast(`Đã cấp mã đăng nhập cho ${createdList.length} quân nhân`, 'success');
+      }
       return createdList.length;
     } catch (err) {
-      get().showToast(
-        (err as Error).message || 'Không thể cấp mã hàng loạt',
-        'error'
-      );
+      if (!silent) {
+        get().showToast(
+          (err as Error).message || 'Không thể cấp mã hàng loạt',
+          'error'
+        );
+      }
       return 0;
     }
   },
@@ -2427,6 +2473,9 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       },
     });
     persist(get);
+    if (s.activeUnitId) {
+      void get().issuePersonAccessCode(name, false, true);
+    }
     s.showToast(`Đã thêm ${fullName} (${name})`, 'success');
     return true;
   },

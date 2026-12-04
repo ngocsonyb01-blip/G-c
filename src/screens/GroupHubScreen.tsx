@@ -490,18 +490,18 @@ export const GroupHubScreen: React.FC = () => {
         <BottomSheet
           open={sheetMode === 'join'}
           onClose={() => setSheetMode(null)}
-          title="Tham gia bằng mã nhóm"
+          title="Tham gia bằng mã"
         >
           <form onSubmit={handleJoin} className="p-4 space-y-3.5">
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1.5">
-                Mã nhóm gác
+                Mã nhóm (GAC-XXXX) hoặc mã 5 số
               </label>
               <input
                 type="text"
                 required
                 autoFocus
-                placeholder="GAC-XXXX"
+                placeholder="GAC-XXXX hoặc 12345"
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3.5 py-2.5 text-sm font-extrabold tracking-widest uppercase outline-none focus:ring-2 focus:ring-[#10B981]"

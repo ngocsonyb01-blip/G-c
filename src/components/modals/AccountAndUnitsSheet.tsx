@@ -204,7 +204,10 @@ export const AccountAndUnitsSheet: React.FC = () => {
                   </button>
                 </div>
               )}
-              <div className="text-[11px] text-slate-500 truncate">{authUser.email}</div>
+              <div className="text-[11px] text-slate-500 truncate">
+                {authUser.email ||
+                  (authUser.isAnonymous ? 'Đang dùng mã đăng nhập nhanh' : '')}
+              </div>
             </div>
           </div>
 
@@ -231,6 +234,12 @@ export const AccountAndUnitsSheet: React.FC = () => {
               <span>{copiedField === 'account' ? 'Đã chép' : 'Chép'}</span>
             </button>
           </div>
+
+          {authUser.isAnonymous && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-semibold text-amber-900 leading-relaxed">
+              Đang đăng nhập nhanh bằng mã — Liên kết Google hoặc gắn Email bên dưới để giữ quyền vào nhóm vĩnh viễn kể cả khi mã bị thu hồi.
+            </div>
+          )}
 
           <div className="pt-0.5 space-y-1.5">
             <div className="text-[11px] font-bold text-slate-600 flex items-center gap-1">

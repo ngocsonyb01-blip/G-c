@@ -14,6 +14,7 @@ export const LookupScreen: React.FC = () => {
   const personnel = useDutyStore((s) => s.personnel);
   const isAdmin = useDutyStore((s) => s.isAdmin);
   const activeUnitId = useDutyStore((s) => s.activeUnitId);
+  const unitMembers = useDutyStore((s) => s.unitMembers);
   const unitAccessCodes = useDutyStore((s) => s.unitAccessCodes);
   const lookupPerson = useDutyStore((s) => s.lookupPerson);
   const setLookupPerson = useDutyStore((s) => s.setLookupPerson);
@@ -32,6 +33,18 @@ export const LookupScreen: React.FC = () => {
     () => new Map(unitAccessCodes.map((c) => [c.personName, c])),
     [unitAccessCodes]
   );
+  const verifiedMemberMap = useMemo(() => {
+    const map = new Map<string, { displayName: string; email: string }>();
+    unitMembers.forEach((m) => {
+      if (m.linkedPersonName && m.isVerifiedAccount && !map.has(m.linkedPersonName)) {
+        map.set(m.linkedPersonName, {
+          displayName: m.displayName,
+          email: m.email,
+        });
+      }
+    });
+    return map;
+  }, [unitMembers]);
 
   const [newFullName, setNewFullName] = useState('');
   const [newShortName, setNewShortName] = useState('');
@@ -171,7 +184,7 @@ export const LookupScreen: React.FC = () => {
               <tr>
                 <th
                   className={`pl-3 pr-1 py-2.5 text-center font-extrabold ${
-                    isAdmin && activeUnitId ? 'w-[100px]' : 'w-[44px]'
+                    isAdmin && activeUnitId ? 'w-[76px]' : 'w-[44px]'
                   }`}
                 >
                   Mã
@@ -245,13 +258,20 @@ export const LookupScreen: React.FC = () => {
                       )}
                     </td>
                     <td className="px-2.5 py-2.5 font-semibold text-slate-800">
-                      <span
-                        className={`${
-                          isSelected ? 'font-extrabold text-[#FF1744]' : ''
-                        } ${!p.active ? 'line-through text-slate-400' : ''}`}
-                      >
-                        {displayFull}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`${
+                            isSelected ? 'font-extrabold text-[#FF1744]' : ''
+                          } ${!p.active ? 'line-through text-slate-400' : ''}`}
+                        >
+                          {displayFull}
+                        </span>
+                        {isAdmin && activeUnitId && verifiedMemberMap.has(p.name) && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/70 text-[9px] font-extrabold">
+                            Đã liên kết
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center justify-between gap-1.5">
@@ -450,13 +470,28 @@ export const LookupScreen: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     <KeyRound className="w-4 h-4 text-[#059669]" />
                     <span className="text-xs font-extrabold text-slate-900">
-                      Mã đăng nhập (Chỉ xem)
+                      Mã 5 số (Đăng nhập nhanh)
                     </span>
                   </div>
                   <span className="text-[10px] font-semibold text-slate-500">
-                    Dùng được nhiều lần
+                    Dùng nhiều lần
                   </span>
                 </div>
+
+                {verifiedMemberMap.has(result.stat.name) && (
+                  <div className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200/80 rounded-xl px-2.5 py-1.5">
+                    Đã liên kết tài khoản:{' '}
+                    <span className="font-extrabold">
+                      {verifiedMemberMap.get(result.stat.name)!.email ||
+                        verifiedMemberMap.get(result.stat.name)!.displayName}
+                    </span>{' '}
+                    (giữ quyền vào nhóm kể cả khi thu hồi mã).
+                  </div>
+                )}
+
+                <p className="text-[10px] text-slate-500 leading-relaxed">
+                  Thu hồi mã vẫn giữ nguyên tên trong danh sách; thành viên đã liên kết Google/Email vẫn đăng nhập bình thường.
+                </p>
 
                 {accessCodeMap.has(result.stat.name) ? (
                   (() => {

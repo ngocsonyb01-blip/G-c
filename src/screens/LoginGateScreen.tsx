@@ -124,18 +124,18 @@ export const LoginGateScreen: React.FC = () => {
         setLegacyStep('secret');
         return;
       }
-      if (/^\d+$/.test(trimmed)) {
-        const ok = submitAdminLogin(trimmed);
-        if (ok) setCode('');
+      if (/^\d{5}$/.test(trimmed) || !/^\d+$/.test(trimmed)) {
+        setBusy(true);
+        try {
+          const ok = await loginWithAccessCode(trimmed);
+          if (ok) setCode('');
+        } finally {
+          setBusy(false);
+        }
         return;
       }
-      setBusy(true);
-      try {
-        const ok = await loginWithAccessCode(trimmed);
-        if (ok) setCode('');
-      } finally {
-        setBusy(false);
-      }
+      const ok = submitAdminLogin(trimmed);
+      if (ok) setCode('');
       return;
     }
     const ok = submitAdminLogin('0', secret);
@@ -428,11 +428,11 @@ export const LoginGateScreen: React.FC = () => {
                   <div className="flex gap-2">
                     <input
                       type="text"
-                      autoCapitalize="characters"
-                      placeholder="Nhập mã (vd: MC-XXXXXX)..."
+                      inputMode="numeric"
+                      placeholder="Nhập mã 5 số..."
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
-                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3 py-2 text-sm font-mono font-bold tracking-wider uppercase outline-none focus:ring-2 focus:ring-[#10B981]"
+                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3 py-2 text-sm font-mono font-bold tracking-widest outline-none focus:ring-2 focus:ring-[#10B981]"
                     />
                     <button
                       type="submit"

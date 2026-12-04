@@ -135,20 +135,40 @@ function saveTestAccessCodes(codes: UnitAccessCode[]): void {
 }
 
 function generateAccessCode(): string {
-  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  let suffix = '';
-  for (let i = 0; i < 6; i++) {
-    suffix += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return `MC-${suffix}`;
+  return String(10000 + Math.floor(Math.random() * 90000));
 }
 
 function normalizeAccessCode(raw: string): string {
-  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (cleaned.length === 6) {
-    return `MC${cleaned}`;
+  const digitsOnly = raw.trim().replace(/\s+/g, '');
+  if (/^\d+$/.test(digitsOnly)) {
+    return digitsOnly;
   }
-  return cleaned;
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function resolveSandboxCallerAccount(
+  userId: string
+): { isAnonymous: boolean; email: string } {
+  const ls = getStorage();
+  if (!ls) return { isAnonymous: true, email: '' };
+  try {
+    const raw = ls.getItem('gac_test_accounts_v1');
+    if (!raw) return { isAnonymous: true, email: '' };
+    const accounts = JSON.parse(raw) as Array<{
+      id: string;
+      email?: string;
+      linkedProviders?: string[];
+      oauthEmails?: Record<string, string>;
+    }>;
+    const acc = accounts.find((a) => a.id === userId);
+    if (!acc) return { isAnonymous: true, email: '' };
+    const hasProviders = (acc.linkedProviders?.length || 0) > 0;
+    const isAnon = !hasProviders && !acc.email;
+    const email = acc.email || acc.oauthEmails?.google || '';
+    return { isAnonymous: isAnon, email };
+  } catch {
+    return { isAnonymous: true, email: '' };
+  }
 }
 
 function cacheUnitState(unitId: string, state: AppState): void {
@@ -751,6 +771,7 @@ export const unitService = {
         linkedPersonName: m.linkedPersonName,
         isOwner: targetUnit?.ownerId === m.userId,
         isGuest: Boolean(m.isGuest),
+        isVerifiedAccount: !m.accessCode || Boolean(m.email),
         joinedAt: m.joinedAt,
       }));
     }
@@ -760,7 +781,7 @@ export const unitService = {
       supabase
         .from('unit_members')
         .select(
-          'user_id, role, linked_person_name, display_name, email, is_guest, joined_at'
+          'user_id, role, linked_person_name, display_name, email, is_guest, access_code, joined_at'
         )
         .eq('unit_id', unitId)
         .order('joined_at', { ascending: true }),
@@ -777,6 +798,7 @@ export const unitService = {
         display_name?: string | null;
         email?: string | null;
         is_guest?: boolean;
+        access_code?: string | null;
         joined_at?: string;
       };
       return {
@@ -787,6 +809,7 @@ export const unitService = {
         linkedPersonName: r.linked_person_name || undefined,
         isOwner: ownerId === r.user_id,
         isGuest: Boolean(r.is_guest),
+        isVerifiedAccount: !r.access_code || Boolean(r.email),
         joinedAt: r.joined_at,
       };
     });
@@ -1201,7 +1224,20 @@ export const unitService = {
       if (existingIdx >= 0 && rotate) {
         const oldCode = codes[existingIdx].code;
         saveTestMembers(
-          members.filter((m) => !(m.unitId === unitId && m.accessCode === oldCode))
+          members
+            .filter(
+              (m) =>
+                !(
+                  m.unitId === unitId &&
+                  m.accessCode === oldCode &&
+                  !m.email
+                )
+            )
+            .map((m) =>
+              m.unitId === unitId && m.accessCode === oldCode && m.email
+                ? { ...m, accessCode: undefined }
+                : m
+            )
         );
         const updated: UnitAccessCode = {
           ...codes[existingIdx],
@@ -1269,7 +1305,20 @@ export const unitService = {
       if (!target) return false;
       saveTestAccessCodes(codes.filter((c) => c.id !== target.id));
       saveTestMembers(
-        members.filter((m) => !(m.unitId === unitId && m.accessCode === target.code))
+        members
+          .filter(
+            (m) =>
+              !(
+                m.unitId === unitId &&
+                m.accessCode === target.code &&
+                !m.email
+              )
+          )
+          .map((m) =>
+            m.unitId === unitId && m.accessCode === target.code && m.email
+              ? { ...m, accessCode: undefined }
+              : m
+          )
       );
       return true;
     }
@@ -1352,11 +1401,13 @@ export const unitService = {
       const existingIdx = members.findIndex(
         (m) => m.unitId === unit.id && m.userId === userId
       );
+      const callerInfo = resolveSandboxCallerAccount(userId);
       const now = new Date().toISOString();
       let updatedMember: StoredTestMember;
 
       if (existingIdx >= 0) {
         const existing = members[existingIdx];
+        const keepVerified = existing.role === 'admin' || !callerInfo.isAnonymous;
         updatedMember = {
           ...existing,
           linkedPersonName: codeRow.personName,
@@ -1364,10 +1415,10 @@ export const unitService = {
             existing.role === 'admin'
               ? existing.displayName || codeRow.personName
               : codeRow.personName,
+          email: callerInfo.email || existing.email || '',
           isGuest: false,
           isHidden: false,
-          accessCode:
-            existing.role === 'admin' ? existing.accessCode : codeRow.code,
+          accessCode: keepVerified ? undefined : codeRow.code,
         };
         const nextMembers = [...members];
         nextMembers[existingIdx] = updatedMember;
@@ -1379,10 +1430,10 @@ export const unitService = {
           role: 'member',
           linkedPersonName: codeRow.personName,
           displayName: codeRow.personName,
-          email: '',
+          email: callerInfo.email,
           isGuest: false,
           isHidden: false,
-          accessCode: codeRow.code,
+          accessCode: callerInfo.isAnonymous ? codeRow.code : undefined,
           joinedAt: now,
         };
         saveTestMembers([...members, updatedMember]);
@@ -1407,5 +1458,31 @@ export const unitService = {
       throw new Error(error?.message || 'Mã đăng nhập không đúng hoặc đã bị thu hồi.');
     }
     return data as UnitMembership;
+  },
+
+  async promoteVerifiedMember(userId: string, email: string): Promise<void> {
+    if (IS_TEST_MODE) {
+      const members = loadTestMembers();
+      let changed = false;
+      const next = members.map((m) => {
+        if (m.userId !== userId) return m;
+        changed = true;
+        return {
+          ...m,
+          accessCode: undefined,
+          email: email || m.email || '',
+        };
+      });
+      if (changed) {
+        saveTestMembers(next);
+      }
+      return;
+    }
+
+    try {
+      await supabase.rpc('sync_verified_account_memberships');
+    } catch {
+      // Ignore sync errors
+    }
   },
 };

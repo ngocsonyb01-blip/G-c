@@ -401,83 +401,136 @@ describe('Guard Group Invitations, Identity Assignment, Hide/Delete & Auth Linki
     }
   });
 
-  it('cấp mã đăng nhập chỉ xem theo tên tra cứu, dùng lại nhiều lần, đổi tên đồng bộ và thu hồi được', async () => {
+  it('tự động cấp mã 5 số duy nhất, giữ nguyên danh sách khi thu hồi, và người đã liên kết tài khoản vẫn vào nhóm bình thường', async () => {
     const stopAuth = useDutyStore.getState().initAuthAndUnits();
     try {
       await useDutyStore.getState().registerWithEmail('chu.nhom@test.vn', '123456', 'Chủ Nhóm');
       await new Promise((r) => setTimeout(r, 20));
       const created = await useDutyStore.getState().createUnit('Đại đội 9', true);
       expect(created).toBe(true);
+      await new Promise((r) => setTimeout(r, 30));
 
       const unitId = useDutyStore.getState().activeUnitId!;
       const people = useDutyStore.getState().personnel;
       expect(people.length).toBeGreaterThanOrEqual(2);
+
+      // 1. Tạo nhóm đã tự cấp mã 5 số duy nhất cho tất cả quân nhân
+      const autoCodes = useDutyStore.getState().unitAccessCodes;
+      expect(autoCodes.length).toBe(people.length);
+      const codeSet = new Set(autoCodes.map((c) => c.code));
+      expect(codeSet.size).toBe(people.length);
+      autoCodes.forEach((c) => expect(c.code).toMatch(/^\d{5}$/));
+
+      // Thêm người mới cũng tự động cấp mã 5 số duy nhất
+      const added = useDutyStore.getState().addNewPerson('N.T.Mới', 'Nguyễn Thế Mới');
+      expect(added).toBe(true);
+      await new Promise((r) => setTimeout(r, 30));
+      const newPersonCode = useDutyStore
+        .getState()
+        .unitAccessCodes.find((c) => c.personName === 'N.T.Mới');
+      expect(newPersonCode).toBeDefined();
+      expect(newPersonCode!.code).toMatch(/^\d{5}$/);
+      expect(codeSet.has(newPersonCode!.code)).toBe(false);
+
       const targetName = people[0].name;
+      const targetCode = useDutyStore
+        .getState()
+        .unitAccessCodes.find((c) => c.personName === targetName)!;
 
-      // 1. Cấp mã cho 1 quân nhân, rồi cấp hàng loạt cho những người còn lại
-      const firstCode = await useDutyStore.getState().issuePersonAccessCode(targetName);
-      expect(firstCode).not.toBeNull();
-      expect(firstCode!.code).toMatch(/^MC-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/);
-
-      const bulkCount = await useDutyStore.getState().issueAllPersonnelAccessCodes();
-      expect(bulkCount).toBe(people.length - 1);
-      expect(useDutyStore.getState().unitAccessCodes.length).toBe(people.length);
-
-      // Cấp lại không rotate phải giữ nguyên mã cũ
-      const sameCode = await useDutyStore.getState().issuePersonAccessCode(targetName, false);
-      expect(sameCode?.code).toBe(firstCode!.code);
-
-      // 2. Đăng xuất chủ nhóm, người khác nhập mã (viết thường không dấu gạch) -> vào xem được ngay
+      // 2. Đăng nhập nhanh bằng mã 5 số nhiều lần -> định danh đúng người & có gắn cờ isAnonymous
       await useDutyStore.getState().signOutAccount();
-      const compactLower = firstCode!.code.replace('-', '').toLowerCase();
-      const login1 = await useDutyStore.getState().loginWithAccessCode(compactLower);
+      const login1 = await useDutyStore.getState().loginWithAccessCode(targetCode.code);
       expect(login1).toBe(true);
       expect(useDutyStore.getState().activeUnitId).toBe(unitId);
       expect(useDutyStore.getState().isAdmin).toBe(false);
       expect(useDutyStore.getState().currentUser?.name).toBe(targetName);
-      expect(useDutyStore.getState().lookupPerson).toBe(targetName);
-      expect(useDutyStore.getState().activeModal).toBeNull();
+      expect(useDutyStore.getState().authUser?.isAnonymous).toBe(true);
 
-      // 3. Đăng xuất rồi nhập lại đúng mã đó nhiều lần vẫn thành công
       await useDutyStore.getState().signOutAccount();
-      const login2 = await useDutyStore.getState().loginWithAccessCode(firstCode!.code);
+      const login2 = await useDutyStore.getState().loginWithAccessCode(targetCode.code);
       expect(login2).toBe(true);
-      expect(useDutyStore.getState().activeUnitId).toBe(unitId);
       expect(useDutyStore.getState().currentUser?.name).toBe(targetName);
 
-      // Nhập chỉ 6 ký tự đuôi cũng đăng nhập được
-      await useDutyStore.getState().signOutAccount();
-      const suffixOnly = firstCode!.code.replace('MC-', '');
-      const login3 = await useDutyStore.getState().loginWithAccessCode(suffixOnly);
-      expect(login3).toBe(true);
+      // 3. Người này liên kết Email chính thức (nâng cấp tài khoản)
+      const upgraded = await useDutyStore
+        .getState()
+        .setOrUpdateEmailPassword('thanhvien.chinh@test.vn', 'MatKhau123');
+      expect(upgraded).toBe(true);
+      expect(useDutyStore.getState().authUser?.isAnonymous).toBe(false);
 
-      // 4. Đăng nhập lại bằng tài khoản Chủ nhóm -> đổi tên quân nhân -> mã phải đi theo tên mới
+      // 4. Người khác dùng mã của secondPerson nhưng KHÔNG liên kết tài khoản
+      const secondPerson = people[1].name;
+      const secondCode = autoCodes.find((c) => c.personName === secondPerson)!;
+
+      // Và một tài khoản đã đăng ký sẵn nhập thẳng mã 5 số của N.T.Mới trong GroupHub -> giữ quyền vĩnh viễn
+      await useDutyStore.getState().signOutAccount();
+      await useDutyStore.getState().registerWithEmail('co.san@test.vn', '123456', 'Có Sẵn');
+      await new Promise((r) => setTimeout(r, 20));
+      const directJoined = await useDutyStore.getState().joinUnit(newPersonCode!.code);
+      expect(directJoined).toBe(true);
+      expect(useDutyStore.getState().currentUser?.name).toBe('N.T.Mới');
+
+      // 5. Chủ nhóm thu hồi mã của targetName & N.T.Mới & secondPerson
       await useDutyStore.getState().signOutAccount();
       await useDutyStore.getState().loginWithEmail('chu.nhom@test.vn', '123456');
       await new Promise((r) => setTimeout(r, 20));
       await useDutyStore.getState().enterUnit(unitId);
 
-      const renamedOk = useDutyStore.getState().updatePersonInfo(targetName, 'Trần Văn Mới', 'T.V.Mới');
-      expect(renamedOk).toBe(true);
+      // Cả 2 người đã liên kết đều hiện isVerifiedAccount = true
+      await useDutyStore.getState().loadActiveUnitMembers();
+      const membersBeforeRevoke = useDutyStore.getState().unitMembers;
       expect(
-        useDutyStore.getState().unitAccessCodes.some((c) => c.personName === 'T.V.Mới' && c.code === firstCode!.code)
+        membersBeforeRevoke.some(
+          (m) => m.linkedPersonName === targetName && m.isVerifiedAccount
+        )
+      ).toBe(true);
+      expect(
+        membersBeforeRevoke.some(
+          (m) => m.linkedPersonName === 'N.T.Mới' && m.isVerifiedAccount
+        )
       ).toBe(true);
 
-      // Đổi mã (rotate) -> mã cũ hết hiệu lực, mã mới dùng được
-      const rotated = await useDutyStore.getState().issuePersonAccessCode('T.V.Mới', true);
-      expect(rotated).not.toBeNull();
-      expect(rotated!.code).not.toBe(firstCode!.code);
+      // Thu hồi mã 5 số -> danh sách quân số vẫn giữ nguyên tên họ, bản tạm chưa liên kết bị xóa, bản đã liên kết giữ nguyên
+      expect(await useDutyStore.getState().revokePersonAccessCode(targetName)).toBe(true);
+      expect(await useDutyStore.getState().revokePersonAccessCode('N.T.Mới')).toBe(true);
+      expect(await useDutyStore.getState().revokePersonAccessCode(secondPerson)).toBe(true);
+      expect(useDutyStore.getState().personnel.some((p) => p.name === targetName)).toBe(true);
+      expect(useDutyStore.getState().personnel.some((p) => p.name === 'N.T.Mới')).toBe(true);
+      expect(useDutyStore.getState().personnel.some((p) => p.name === secondPerson)).toBe(true);
 
-      // Thu hồi mã -> không đăng nhập được nữa
-      const revoked = await useDutyStore.getState().revokePersonAccessCode('T.V.Mới');
-      expect(revoked).toBe(true);
+      await useDutyStore.getState().loadActiveUnitMembers();
+      const membersAfterRevoke = useDutyStore.getState().unitMembers;
+      expect(
+        membersAfterRevoke.filter((m) => m.linkedPersonName === targetName).length
+      ).toBe(1);
+      expect(
+        membersAfterRevoke.find((m) => m.linkedPersonName === targetName)?.isVerifiedAccount
+      ).toBe(true);
 
+      // 6. Mã đã thu hồi không thể dùng để đăng nhập nhanh nữa
       await useDutyStore.getState().signOutAccount();
-      const oldLogin = await useDutyStore.getState().loginWithAccessCode(firstCode!.code);
-      expect(oldLogin).toBe(false);
-      const rotatedLogin = await useDutyStore.getState().loginWithAccessCode(rotated!.code);
-      expect(rotatedLogin).toBe(false);
+      expect(await useDutyStore.getState().loginWithAccessCode(targetCode.code)).toBe(false);
+      expect(await useDutyStore.getState().loginWithAccessCode(secondCode.code)).toBe(false);
       expect(useDutyStore.getState().authUser).toBeNull();
+
+      // 7. Nhưng tài khoản đã liên kết Email vẫn đăng nhập & vào nhóm bình thường
+      const memberEmailOk = await useDutyStore
+        .getState()
+        .loginWithEmail('thanhvien.chinh@test.vn', 'MatKhau123');
+      expect(memberEmailOk).toBe(true);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(useDutyStore.getState().units.some((u) => u.unitId === unitId)).toBe(true);
+      await useDutyStore.getState().enterUnit(unitId);
+      expect(useDutyStore.getState().activeUnitId).toBe(unitId);
+      expect(useDutyStore.getState().currentUser?.name).toBe(targetName);
+
+      // Người có sẵn tài khoản đã nhập mã N.T.Mới cũng vẫn còn trong nhóm
+      await useDutyStore.getState().signOutAccount();
+      await useDutyStore.getState().loginWithEmail('co.san@test.vn', '123456');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(useDutyStore.getState().units.some((u) => u.unitId === unitId)).toBe(true);
+      await useDutyStore.getState().enterUnit(unitId);
+      expect(useDutyStore.getState().currentUser?.name).toBe('N.T.Mới');
     } finally {
       stopAuth();
       await useDutyStore.getState().signOutAccount();
