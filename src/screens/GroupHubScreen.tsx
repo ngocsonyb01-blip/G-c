@@ -21,6 +21,25 @@ import { Toast } from '../components/layout/Toast';
 import { authService } from '../services/auth.service';
 import { useDutyStore } from '../store/useDutyStore';
 
+const UNIT_TILE_THEMES = [
+  {
+    gradient: 'from-[#10B981] to-[#047857]',
+    shadow: 'shadow-[0_12px_26px_-6px_rgba(16,185,129,0.45)]',
+  },
+  {
+    gradient: 'from-[#FF1744] to-[#BE123C]',
+    shadow: 'shadow-[0_12px_26px_-6px_rgba(255,23,68,0.42)]',
+  },
+  {
+    gradient: 'from-[#1E293B] to-[#0F172A]',
+    shadow: 'shadow-[0_12px_26px_-6px_rgba(15,23,42,0.40)]',
+  },
+  {
+    gradient: 'from-[#0284C7] to-[#0369A1]',
+    shadow: 'shadow-[0_12px_26px_-6px_rgba(2,132,199,0.42)]',
+  },
+];
+
 export const GroupHubScreen: React.FC = () => {
   const authUser = useDutyStore((s) => s.authUser);
   const units = useDutyStore((s) => s.units);
@@ -279,13 +298,14 @@ export const GroupHubScreen: React.FC = () => {
                 </button>
               </div>
 
-              <div className="space-y-2.5">
-                {visibleUnits.map((u) => {
+              <div className="grid grid-cols-2 gap-3.5">
+                {visibleUnits.map((u, idx) => {
                   const isGroupAdmin = u.role === 'admin';
                   const monogram = u.unitName.trim().charAt(0).toUpperCase() || 'G';
                   const identityLabel = u.isGuest
                     ? 'Khách'
                     : u.linkedPersonName || 'Chưa chọn tên';
+                  const theme = UNIT_TILE_THEMES[idx % UNIT_TILE_THEMES.length];
 
                   return (
                     <div
@@ -299,75 +319,70 @@ export const GroupHubScreen: React.FC = () => {
                           void enterUnit(u.unitId);
                         }
                       }}
-                      className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] hover:border-emerald-300 active:scale-[0.99] transition-all cursor-pointer flex items-center justify-between gap-3"
+                      className={`bg-gradient-to-br ${theme.gradient} ${theme.shadow} aspect-square rounded-[24px] p-4 flex flex-col justify-between relative overflow-hidden cursor-pointer transition-all hover:-translate-y-0.5 active:scale-[0.97] text-white`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center font-black text-base shrink-0 ${
-                            isGroupAdmin
-                              ? 'bg-emerald-50 text-[#10B981] border border-emerald-200/70'
-                              : 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
+                      <div className="pointer-events-none absolute -right-6 -top-6 w-24 h-24 rounded-full bg-white/10" />
+                      <div className="pointer-events-none absolute -left-8 -bottom-8 w-24 h-24 rounded-full bg-black/10" />
+
+                      {/* Top Row: Monogram & Compact Actions */}
+                      <div className="relative z-10 flex items-start justify-between gap-2">
+                        <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-xs border border-white/25 text-white font-black text-lg flex items-center justify-center shadow-xs shrink-0">
                           {monogram}
                         </div>
-                        <div className="min-w-0">
-                          <div className="text-sm font-black text-slate-900 truncate">
-                            {u.unitName}
-                          </div>
-                          <div className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
-                            <span
-                              className={
-                                isGroupAdmin ? 'text-[#FF1744] font-bold' : ''
+
+                        <div
+                          className="flex items-center gap-1 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => void toggleHideUnit(u.unitId, true)}
+                            title="Ẩn nhóm"
+                            className="p-1.5 rounded-xl bg-black/15 hover:bg-black/25 text-white/90 transition-colors"
+                          >
+                            <EyeOff className="w-3.5 h-3.5" />
+                          </button>
+                          {isGroupAdmin && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openConfirm({
+                                  title: `Xóa nhóm "${u.unitName}"`,
+                                  message: 'Toàn bộ lịch và thành viên nhóm sẽ bị xóa.',
+                                  confirmLabel: 'Xóa nhóm',
+                                  tone: 'danger',
+                                  onConfirm: () => void deleteUnitById(u.unitId),
+                                })
                               }
+                              title="Xóa nhóm"
+                              className="p-1.5 rounded-xl bg-black/15 hover:bg-black/30 text-white/90 transition-colors"
                             >
-                              {isGroupAdmin ? 'Quản trị' : 'Thành viên'}
-                            </span>
-                            <span className="mx-1.5 text-slate-300">•</span>
-                            <span
-                              className={
-                                u.isGuest || !u.linkedPersonName
-                                  ? 'text-amber-600'
-                                  : 'text-emerald-700'
-                              }
-                            >
-                              {identityLabel}
-                            </span>
-                          </div>
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
-                      <div
-                        className="flex items-center gap-1 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => void toggleHideUnit(u.unitId, true)}
-                          title="Ẩn nhóm"
-                          className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                        >
-                          <EyeOff className="w-4 h-4" />
-                        </button>
-                        {isGroupAdmin && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openConfirm({
-                                title: `Xóa nhóm "${u.unitName}"`,
-                                message: 'Toàn bộ lịch và thành viên nhóm sẽ bị xóa.',
-                                confirmLabel: 'Xóa nhóm',
-                                tone: 'danger',
-                                onConfirm: () => void deleteUnitById(u.unitId),
-                              })
-                            }
-                            title="Xóa nhóm"
-                            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                        <ChevronRight className="w-4 h-4 text-slate-300 ml-0.5" />
+                      {/* Bottom Block: Group Title, Role & Linked Identity */}
+                      <div className="relative z-10 space-y-2 min-w-0">
+                        <div className="text-[15px] font-black leading-snug text-white line-clamp-2 drop-shadow-xs">
+                          {u.unitName}
+                        </div>
+
+                        <div className="flex items-end justify-between gap-1.5">
+                          <div className="min-w-0">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-white/20 text-white border border-white/15">
+                              {isGroupAdmin ? 'Quản trị' : 'Thành viên'}
+                            </span>
+                            <div className="text-[11px] font-bold text-white/90 truncate mt-1">
+                              {identityLabel}
+                            </div>
+                          </div>
+
+                          <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                            <ChevronRight className="w-3.5 h-3.5 text-white" />
+                          </div>
+                        </div>
                       </div>
                     </div>
                   );
