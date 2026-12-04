@@ -24,6 +24,31 @@ function normalizeAlias(name: string): string {
  * bảo toàn toàn bộ tên đầy đủ (fullName) và dữ liệu người dùng đã nhập.
  */
 function migrateStateAliases(state: AppState): AppState {
+  // Nếu dữ liệu đã được người dùng lưu với shortNameMigrated = true, giữ nguyên toàn bộ tên rút gọn & lịch
+  if (state.shortNameMigrated) {
+    if (state.dec19LockedPatched) {
+      return state;
+    }
+    const patchedSheets = state.sheets.map((m) => ({
+      ...m,
+      days: m.days.map((d) => {
+        if (m.id === 'T12_2026' && d.date === '2026-12-19') {
+          const nextShifts = [...d.shifts];
+          nextShifts[3] = { assigned: '', actual: '', locked: true };
+          nextShifts[4] = { assigned: '', actual: '', locked: true };
+          nextShifts[5] = { assigned: '', actual: '', locked: true };
+          return { ...d, shifts: nextShifts };
+        }
+        return d;
+      }),
+    }));
+    return {
+      ...state,
+      sheets: patchedSheets,
+      dec19LockedPatched: true,
+    };
+  }
+
   const personMap = new Map<string, Person>();
   state.personnel.forEach((p) => {
     const canonical = normalizeAlias(p.name);
@@ -49,7 +74,7 @@ function migrateStateAliases(state: AppState): AppState {
     }
   });
 
-  // Chuyển đổi tên rút gọn sang dạng N.V.Bắc cho những người đã có tên đầy đủ (>= 2 từ)
+  // Chuyển đổi 1 lần tên rút gọn sang dạng N.V.Bắc cho những người đã có tên đầy đủ (>= 2 từ)
   const renameMap = new Map<string, string>();
   const usedShortNames = new Set(
     Array.from(personMap.values()).map((p) => p.name)
@@ -76,32 +101,46 @@ function migrateStateAliases(state: AppState): AppState {
     return renameMap.get(aliased) || aliased;
   };
 
-  const sheets = state.sheets.map((m) => ({
-    ...m,
-    participants: m.participants
-      ? Array.from(new Set(m.participants.map(applyRename)))
-      : undefined,
-    days: m.days.map((d) => {
-      const normalizedShifts = d.shifts.map((cell) => ({
-        assigned: cell.locked ? '' : cell.assigned ? applyRename(cell.assigned) : '',
-        actual: cell.locked ? '' : cell.actual ? applyRename(cell.actual) : '',
-        ...(cell.locked ? { locked: true } : {}),
-      }));
-      // Khóa 1 lần 3 ca khuya ngày 19/12/2026 (chỉ gác đến 00:00) cho dữ liệu cũ đang lưu
-      if (m.id === 'T12_2026' && d.date === '2026-12-19' && !state.dec19LockedPatched) {
-        normalizedShifts[3] = { assigned: '', actual: '', locked: true };
-        normalizedShifts[4] = { assigned: '', actual: '', locked: true };
-        normalizedShifts[5] = { assigned: '', actual: '', locked: true };
-      }
-      return { ...d, shifts: normalizedShifts };
-    }),
-  }));
+  const sheets = state.sheets.map((m) => {
+    let nextAvailability = m.availability;
+    if (m.availability) {
+      const remappedAvail: Record<string, string[]> = {};
+      Object.entries(m.availability).forEach(([k, v]) => {
+        remappedAvail[applyRename(k)] = v;
+      });
+      nextAvailability = remappedAvail;
+    }
+
+    return {
+      ...m,
+      participants: m.participants
+        ? Array.from(new Set(m.participants.map(applyRename)))
+        : undefined,
+      availability: nextAvailability,
+      days: m.days.map((d) => {
+        const normalizedShifts = d.shifts.map((cell) => ({
+          ...cell,
+          assigned: cell.locked ? '' : cell.assigned ? applyRename(cell.assigned) : '',
+          actual: cell.locked ? '' : cell.actual ? applyRename(cell.actual) : '',
+          ...(cell.locked ? { locked: true } : {}),
+        }));
+        // Khóa 1 lần 3 ca khuya ngày 19/12/2026 (chỉ gác đến 00:00) cho dữ liệu cũ đang lưu
+        if (m.id === 'T12_2026' && d.date === '2026-12-19' && !state.dec19LockedPatched) {
+          normalizedShifts[3] = { assigned: '', actual: '', locked: true };
+          normalizedShifts[4] = { assigned: '', actual: '', locked: true };
+          normalizedShifts[5] = { assigned: '', actual: '', locked: true };
+        }
+        return { ...d, shifts: normalizedShifts };
+      }),
+    };
+  });
 
   return {
     ...state,
     personnel: convertedPersonnel.sort((a, b) => a.name.localeCompare(b.name, 'vi')),
     sheets,
     dec19LockedPatched: true,
+    shortNameMigrated: true,
   };
 }
 
@@ -112,6 +151,8 @@ function cloneDefaultState(): AppState {
     activeSheetId:
       SCHEDULES_2026_SEED[SCHEDULES_2026_SEED.length - 1]?.id || 'T12_2026',
     adminPass: DEFAULT_ADMIN_PASS,
+    dec19LockedPatched: true,
+    shortNameMigrated: true,
   };
 }
 
@@ -138,6 +179,8 @@ export const storageService = {
           parsed.sheets[parsed.sheets.length - 1]?.id ||
           'T12_2026',
         adminPass: parsed.adminPass || DEFAULT_ADMIN_PASS,
+        dec19LockedPatched: parsed.dec19LockedPatched,
+        shortNameMigrated: parsed.shortNameMigrated,
       };
       return migrateStateAliases(loaded);
     } catch {
@@ -188,6 +231,8 @@ export const storageService = {
         candidate.sheets[candidate.sheets.length - 1]?.id ||
         'T12_2026',
       adminPass: candidate.adminPass || DEFAULT_ADMIN_PASS,
+      dec19LockedPatched: candidate.dec19LockedPatched,
+      shortNameMigrated: candidate.shortNameMigrated,
     });
   },
 
@@ -247,6 +292,7 @@ export const storageService = {
           'T12_2026',
         adminPass: candidate.adminPass || DEFAULT_ADMIN_PASS,
         dec19LockedPatched: candidate.dec19LockedPatched,
+        shortNameMigrated: candidate.shortNameMigrated,
       });
       this.saveState(migrated);
       return migrated;
@@ -306,6 +352,7 @@ export const storageService = {
               'T12_2026',
             adminPass: candidate.adminPass || DEFAULT_ADMIN_PASS,
             dec19LockedPatched: candidate.dec19LockedPatched,
+            shortNameMigrated: candidate.shortNameMigrated,
           });
           this.saveState(migrated);
           onRemoteUpdate(migrated);

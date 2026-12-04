@@ -127,6 +127,7 @@ export interface AppState {
   activeSheetId: string;
   adminPass: string;
   dec19LockedPatched?: boolean;
+  shortNameMigrated?: boolean;
 }
 
 export type AuthProviderId = 'email' | 'google' | 'facebook';

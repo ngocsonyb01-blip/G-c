@@ -441,6 +441,7 @@ function applyActiveUnitSubscription(
     activeSheetId: getDefaultActiveSheetId(unitState.sheets),
     adminPass: unitState.adminPass || DEFAULT_ADMIN_PASS,
     dec19LockedPatched: unitState.dec19LockedPatched,
+    shortNameMigrated: unitState.shortNameMigrated ?? true,
     activeUnitId: unit.unitId,
     activeTab: 'menu',
     unitMembers: [],
@@ -582,6 +583,7 @@ function persist(get: () => DutyStoreState, pushCloud = true) {
     activeSheetId: s.activeSheetId,
     adminPass: s.adminPass,
     dec19LockedPatched: s.dec19LockedPatched,
+    shortNameMigrated: s.shortNameMigrated ?? true,
   };
 
   const notifKey = getNotificationKey(s);
@@ -2229,20 +2231,39 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     const nextSheets =
       newShort === oldShortName
         ? s.sheets
-        : s.sheets.map((m) => ({
-            ...m,
-            participants: m.participants
-              ? m.participants.map((n) => (n === oldShortName ? newShort : n))
-              : undefined,
-            days: m.days.map((d) => ({
-              ...d,
-              shifts: d.shifts.map((cell) => ({
-                assigned:
-                  cell.assigned === oldShortName ? newShort : cell.assigned,
-                actual: cell.actual === oldShortName ? newShort : cell.actual,
+        : s.sheets.map((m) => {
+            let nextAvailability = m.availability;
+            if (m.availability && oldShortName in m.availability) {
+              const updatedAvail: Record<string, string[]> = {};
+              Object.entries(m.availability).forEach(([k, v]) => {
+                updatedAvail[k === oldShortName ? newShort : k] = v;
+              });
+              nextAvailability = updatedAvail;
+            }
+            return {
+              ...m,
+              participants: m.participants
+                ? Array.from(
+                    new Set(
+                      m.participants.map((n) => (n === oldShortName ? newShort : n))
+                    )
+                  )
+                : undefined,
+              availability: nextAvailability,
+              days: m.days.map((d) => ({
+                ...d,
+                shifts: d.shifts.map((cell) => {
+                  if (cell.locked) return { ...cell };
+                  return {
+                    ...cell,
+                    assigned:
+                      cell.assigned === oldShortName ? newShort : cell.assigned,
+                    actual: cell.actual === oldShortName ? newShort : cell.actual,
+                  };
+                }),
               })),
-            })),
-          }));
+            };
+          });
 
     const nextUnits =
       newShort === oldShortName || !s.activeUnitId
@@ -2253,25 +2274,44 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
               : u
           );
 
-    if (
-      newShort !== oldShortName &&
-      s.authUser &&
-      s.activeUnitId &&
-      s.units.some(
-        (u) => u.unitId === s.activeUnitId && u.linkedPersonName === oldShortName
-      )
-    ) {
-      void unitService.updateMemberLinkedPerson(
-        s.activeUnitId,
-        s.authUser.id,
-        newShort
-      );
+    const nextMembers =
+      newShort === oldShortName
+        ? s.unitMembers
+        : s.unitMembers.map((m) =>
+            m.linkedPersonName === oldShortName
+              ? { ...m, linkedPersonName: newShort }
+              : m
+          );
+
+    if (newShort !== oldShortName && s.authUser && s.activeUnitId) {
+      s.unitMembers.forEach((m) => {
+        if (m.linkedPersonName === oldShortName) {
+          void unitService.adminAssignMemberPerson(
+            s.activeUnitId!,
+            m.userId,
+            newShort,
+            false
+          );
+        }
+      });
+      if (
+        s.units.some(
+          (u) => u.unitId === s.activeUnitId && u.linkedPersonName === oldShortName
+        )
+      ) {
+        void unitService.updateMemberLinkedPerson(
+          s.activeUnitId,
+          s.authUser.id,
+          newShort
+        );
+      }
     }
 
     set({
       personnel: nextPersonnel,
       sheets: nextSheets,
       units: nextUnits,
+      unitMembers: nextMembers,
       lookupPerson: s.lookupPerson === oldShortName ? newShort : s.lookupPerson,
       currentUser:
         s.currentUser && s.currentUser.name === oldShortName
@@ -2334,22 +2374,78 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
     const s = get();
     if (!s.isAdmin || !fromName || !toName || fromName === toName) return;
 
-    const nextSheets = s.sheets.map((m) => ({
-      ...m,
-      days: m.days.map((d) => ({
-        ...d,
-        shifts: d.shifts.map((cell) => ({
-          assigned: cell.assigned === fromName ? toName : cell.assigned,
-          actual: cell.actual === fromName ? toName : cell.actual,
+    const nextSheets = s.sheets.map((m) => {
+      let nextAvailability = m.availability;
+      if (m.availability && fromName in m.availability) {
+        const updatedAvail: Record<string, string[]> = {};
+        Object.entries(m.availability).forEach(([k, v]) => {
+          if (k === fromName) {
+            if (!(toName in m.availability!)) {
+              updatedAvail[toName] = v;
+            }
+          } else {
+            updatedAvail[k] = v;
+          }
+        });
+        nextAvailability = updatedAvail;
+      }
+      return {
+        ...m,
+        participants: m.participants
+          ? Array.from(
+              new Set(m.participants.map((n) => (n === fromName ? toName : n)))
+            )
+          : undefined,
+        availability: nextAvailability,
+        days: m.days.map((d) => ({
+          ...d,
+          shifts: d.shifts.map((cell) => {
+            if (cell.locked) return { ...cell };
+            return {
+              ...cell,
+              assigned: cell.assigned === fromName ? toName : cell.assigned,
+              actual: cell.actual === fromName ? toName : cell.actual,
+            };
+          }),
         })),
-      })),
-    }));
+      };
+    });
 
     const nextPersonnel = s.personnel.filter((p) => p.name !== fromName);
+    const nextUnits = s.activeUnitId
+      ? s.units.map((u) =>
+          u.unitId === s.activeUnitId && u.linkedPersonName === fromName
+            ? { ...u, linkedPersonName: toName }
+            : u
+        )
+      : s.units;
+    const nextMembers = s.unitMembers.map((m) =>
+      m.linkedPersonName === fromName ? { ...m, linkedPersonName: toName } : m
+    );
+
+    if (s.activeUnitId) {
+      s.unitMembers.forEach((m) => {
+        if (m.linkedPersonName === fromName) {
+          void unitService.adminAssignMemberPerson(
+            s.activeUnitId!,
+            m.userId,
+            toName,
+            false
+          );
+        }
+      });
+    }
 
     set({
       sheets: nextSheets,
       personnel: nextPersonnel,
+      units: nextUnits,
+      unitMembers: nextMembers,
+      lookupPerson: s.lookupPerson === fromName ? toName : s.lookupPerson,
+      currentUser:
+        s.currentUser && s.currentUser.name === fromName
+          ? { ...s.currentUser, name: toName }
+          : s.currentUser,
       schedulerDraft: {
         ...s.schedulerDraft,
         selectedPersonnel: s.schedulerDraft.selectedPersonnel.filter((n) => n !== fromName),

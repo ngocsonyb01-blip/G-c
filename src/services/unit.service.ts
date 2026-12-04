@@ -137,6 +137,7 @@ function readCachedUnitState(unitId: string): AppState | null {
         'T12_2026',
       adminPass: parsed.adminPass || DEFAULT_ADMIN_PASS,
       dec19LockedPatched: parsed.dec19LockedPatched,
+      shortNameMigrated: parsed.shortNameMigrated,
     };
   } catch {
     return null;
@@ -976,6 +977,7 @@ export const unitService = {
           'T12_2026',
         adminPass: candidate.adminPass || DEFAULT_ADMIN_PASS,
         dec19LockedPatched: candidate.dec19LockedPatched,
+        shortNameMigrated: candidate.shortNameMigrated,
       };
       cacheUnitState(unitId, parsed);
       return parsed;
@@ -1038,6 +1040,7 @@ export const unitService = {
               'T12_2026',
             adminPass: candidate.adminPass || DEFAULT_ADMIN_PASS,
             dec19LockedPatched: candidate.dec19LockedPatched,
+            shortNameMigrated: candidate.shortNameMigrated,
           });
         } catch {
           // Ignore invalid JSON
@@ -1078,6 +1081,7 @@ export const unitService = {
               'T12_2026',
             adminPass: candidate.adminPass || DEFAULT_ADMIN_PASS,
             dec19LockedPatched: candidate.dec19LockedPatched,
+            shortNameMigrated: candidate.shortNameMigrated,
           };
           cacheUnitState(unitId, nextState);
           onUpdate(nextState);

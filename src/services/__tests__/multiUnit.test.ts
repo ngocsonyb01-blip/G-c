@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { authService } from '../auth.service';
+import { storageService } from '../storage.service';
 import { unitService } from '../unit.service';
 import { DEFAULT_ADMIN_PASS } from '../../data/constants';
 import { useDutyStore } from '../../store/useDutyStore';
@@ -271,5 +272,102 @@ describe('Guard Group Invitations, Identity Assignment, Hide/Delete & Auth Linki
       stopAuth();
       await useDutyStore.getState().signOutAccount();
     }
+  });
+
+  it('sửa tên rút gọn hoặc gộp tên giữ nguyên ca khóa (locked: true), availability, participants và tên gắn thành viên', async () => {
+    const stateWithLocked: AppState = {
+      personnel: [
+        { name: 'N.V.Bắc', fullName: 'Nguyễn Văn Bắc', active: true },
+        { name: 'T.V.Tuấn', fullName: 'Trần Văn Tuấn', active: true },
+      ],
+      sheets: [
+        {
+          id: 'T12_2026',
+          monthNum: 12,
+          year: 2026,
+          name: 'Tháng 12/2026',
+          shortName: 'T12',
+          participants: ['N.V.Bắc', 'T.V.Tuấn'],
+          availability: { 'N.V.Bắc': ['2026-12-19'] },
+          days: [
+            {
+              date: '2026-12-19',
+              shifts: [
+                { assigned: 'N.V.Bắc', actual: 'N.V.Bắc' },
+                { assigned: 'T.V.Tuấn', actual: 'N.V.Tuấn' },
+                { assigned: 'N.V.Bắc', actual: 'T.V.Tuấn' },
+                { assigned: '', actual: '', locked: true },
+                { assigned: '', actual: '', locked: true },
+                { assigned: '', actual: '', locked: true },
+              ],
+            },
+          ],
+        },
+      ],
+      activeSheetId: 'T12_2026',
+      adminPass: DEFAULT_ADMIN_PASS,
+      dec19LockedPatched: true,
+      shortNameMigrated: true,
+    };
+
+    const stopAuth = useDutyStore.getState().initAuthAndUnits();
+    try {
+      await useDutyStore.getState().registerWithEmail('lock@test.vn', '123456', 'Admin Lock');
+      await new Promise((r) => setTimeout(r, 20));
+      const user = useDutyStore.getState().authUser!;
+      const group = await unitService.createUnit(user.id, 'Nhóm Khóa', stateWithLocked, {
+        displayName: user.fullName,
+        email: user.email,
+        accountCode: user.accountCode,
+      });
+      await useDutyStore.getState().refreshGroupHub();
+      await useDutyStore.getState().enterUnit(group.unitId);
+      await useDutyStore.getState().adminAssignMemberPerson(user.id, 'N.V.Bắc');
+
+      // 1. Sửa tên rút gọn N.V.Bắc -> Bắc
+      expect(
+        useDutyStore.getState().updatePersonInfo('N.V.Bắc', 'Nguyễn Văn Bắc', 'Bắc')
+      ).toBe(true);
+
+      const s1 = useDutyStore.getState();
+      const day1 = s1.sheets[0].days[0];
+      expect(day1.shifts[0]).toEqual({ assigned: 'Bắc', actual: 'Bắc' });
+      expect(day1.shifts[2]).toEqual({ assigned: 'Bắc', actual: 'T.V.Tuấn' });
+      // Ca khóa phải giữ nguyên locked: true!
+      expect(day1.shifts[3].locked).toBe(true);
+      expect(day1.shifts[4].locked).toBe(true);
+      expect(day1.shifts[5].locked).toBe(true);
+      expect(s1.sheets[0].participants).toEqual(['Bắc', 'T.V.Tuấn']);
+      expect(s1.sheets[0].availability).toEqual({ Bắc: ['2026-12-19'] });
+      expect(s1.units[0].linkedPersonName).toBe('Bắc');
+      expect(s1.unitMembers[0].linkedPersonName).toBe('Bắc');
+
+      // 2. Gộp tên Bắc -> T.V.Tuấn cũng phải giữ nguyên locked: true
+      useDutyStore.getState().mergePersonnel('Bắc', 'T.V.Tuấn');
+      const s2 = useDutyStore.getState();
+      const day2 = s2.sheets[0].days[0];
+      expect(day2.shifts[0]).toEqual({ assigned: 'T.V.Tuấn', actual: 'T.V.Tuấn' });
+      expect(day2.shifts[3].locked).toBe(true);
+      expect(s2.sheets[0].participants).toEqual(['T.V.Tuấn']);
+      expect(s2.units[0].linkedPersonName).toBe('T.V.Tuấn');
+    } finally {
+      stopAuth();
+      await useDutyStore.getState().signOutAccount();
+    }
+  });
+
+  it('tên rút gọn tùy chỉnh (không có dấu chấm) không bị ghi đè lại thành viết tắt khi tải lại dữ liệu', () => {
+    const customState: AppState = {
+      personnel: [{ name: 'Bắc', fullName: 'Nguyễn Văn Bắc', active: true }],
+      sheets: makeSampleState('Bắc').sheets,
+      activeSheetId: 'T12_2026',
+      adminPass: DEFAULT_ADMIN_PASS,
+      dec19LockedPatched: true,
+      shortNameMigrated: true,
+    };
+    storageService.saveState(customState);
+    const reloaded = storageService.loadState();
+    expect(reloaded.personnel[0].name).toBe('Bắc');
+    expect(reloaded.sheets[0].days[0].shifts[0].assigned).toBe('Bắc');
   });
 });
