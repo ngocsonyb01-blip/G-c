@@ -535,6 +535,15 @@ describe('Guard Group Invitations, Identity Assignment, Hide/Delete & Auth Linki
       expect(useDutyStore.getState().units.some((u) => u.unitId === unitId)).toBe(true);
       await useDutyStore.getState().enterUnit(unitId);
       expect(useDutyStore.getState().currentUser?.name).toBe('N.T.Mới');
+
+      // 8. Chủ nhóm không thể phong thêm Admin thứ 2, và mã '0' không thể đăng nhập bằng mã
+      const coSanUserId = useDutyStore.getState().authUser!.id;
+      await useDutyStore.getState().signOutAccount();
+      expect(await useDutyStore.getState().loginWithAccessCode('0')).toBe(false);
+      await useDutyStore.getState().loginWithEmail('chu.nhom@test.vn', '123456');
+      await new Promise((r) => setTimeout(r, 20));
+      await useDutyStore.getState().enterUnit(unitId);
+      expect(await useDutyStore.getState().updateUnitMemberRole(coSanUserId, 'admin')).toBe(false);
     } finally {
       stopAuth();
       await useDutyStore.getState().signOutAccount();

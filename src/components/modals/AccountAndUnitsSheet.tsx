@@ -65,7 +65,6 @@ export const AccountAndUnitsSheet: React.FC = () => {
     (s) => s.loadActiveUnitPendingInvitations
   );
   const renameActiveUnit = useDutyStore((s) => s.renameActiveUnit);
-  const updateUnitMemberRole = useDutyStore((s) => s.updateUnitMemberRole);
   const removeUnitMember = useDutyStore((s) => s.removeUnitMember);
   const signOutAccount = useDutyStore((s) => s.signOutAccount);
   const openConfirm = useDutyStore((s) => s.openConfirm);
@@ -643,53 +642,32 @@ export const AccountAndUnitsSheet: React.FC = () => {
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
-                            {isCurrentUnitAdmin && !m.isOwner ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void updateUnitMemberRole(
-                                      m.userId,
-                                      m.role === 'admin' ? 'member' : 'admin'
-                                    )
-                                  }
-                                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
-                                    m.role === 'admin'
-                                      ? 'bg-[#FF1744]/10 text-[#FF1744]'
-                                      : 'bg-white border border-slate-200 text-slate-600'
-                                  }`}
-                                >
-                                  {m.role === 'admin' ? 'Quản trị' : 'Thành viên'}
-                                </button>
-                                {!isSelf && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      openConfirm({
-                                        title: 'Xóa thành viên',
-                                        message: `Xóa ${m.displayName} khỏi nhóm?`,
-                                        confirmLabel: 'Xóa',
-                                        tone: 'danger',
-                                        onConfirm: () => void removeUnitMember(m.userId),
-                                      })
-                                    }
-                                    title="Xóa thành viên"
-                                    className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                                  >
-                                    <UserMinus className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </>
-                            ) : (
-                              <span
-                                className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
-                                  m.role === 'admin'
-                                    ? 'bg-[#FF1744]/10 text-[#FF1744]'
-                                    : 'bg-slate-200/70 text-slate-600'
-                                }`}
+                            <span
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
+                                m.role === 'admin'
+                                  ? 'bg-[#FF1744]/10 text-[#FF1744]'
+                                  : 'bg-slate-200/70 text-slate-600'
+                              }`}
+                            >
+                              {m.role === 'admin' ? 'Quản trị' : 'Thành viên'}
+                            </span>
+                            {isCurrentUnitAdmin && !m.isOwner && !isSelf && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openConfirm({
+                                    title: 'Xóa thành viên',
+                                    message: `Xóa ${m.displayName} khỏi nhóm?`,
+                                    confirmLabel: 'Xóa',
+                                    tone: 'danger',
+                                    onConfirm: () => void removeUnitMember(m.userId),
+                                  })
+                                }
+                                title="Xóa thành viên"
+                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                               >
-                                {m.role === 'admin' ? 'Quản trị' : 'Thành viên'}
-                              </span>
+                                <UserMinus className="w-3.5 h-3.5" />
+                              </button>
                             )}
                           </div>
                         </div>

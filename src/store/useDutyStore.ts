@@ -1301,6 +1301,13 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       get().showToast('Vui lòng nhập mã đăng nhập!', 'error');
       return false;
     }
+    if (clean === '0') {
+      get().showToast(
+        'Quản trị viên bắt buộc đăng nhập bằng tài khoản Google hoặc Email!',
+        'error'
+      );
+      return false;
+    }
 
     activeRedeemInProgress = true;
     const prevUser = get().authUser;

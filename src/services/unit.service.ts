@@ -872,22 +872,7 @@ export const unitService = {
       if (unit && unit.ownerId === targetUserId && role !== 'admin') {
         throw new Error('Không thể hạ quyền của Người lập nhóm!');
       }
-      const members = loadTestMembers();
-      const idx = members.findIndex(
-        (m) => m.unitId === unitId && m.userId === targetUserId
-      );
-      if (idx < 0) return false;
-      if (members[idx].role === 'admin' && role === 'member') {
-        const adminCount = members.filter(
-          (m) => m.unitId === unitId && m.role === 'admin'
-        ).length;
-        if (adminCount <= 1) {
-          throw new Error('Nhóm gác phải giữ lại ít nhất 1 Quản trị viên!');
-        }
-      }
-      members[idx].role = role;
-      saveTestMembers(members);
-      return true;
+      throw new Error('Mỗi nhóm gác chỉ có duy nhất 1 Quản trị viên (Người lập nhóm)!');
     }
 
     const { error } = await supabase.rpc('update_unit_member_role', {
@@ -896,7 +881,7 @@ export const unitService = {
       p_role: role,
     });
     if (error) {
-      throw new Error(error.message || 'Không thể thay đổi vai trò');
+      throw new Error(error.message || 'Mỗi nhóm gác chỉ có duy nhất 1 Quản trị viên');
     }
     return true;
   },
@@ -1384,6 +1369,9 @@ export const unitService = {
     const norm = normalizeAccessCode(rawCode);
     if (!norm) {
       throw new Error('Vui lòng nhập mã đăng nhập!');
+    }
+    if (norm === '0') {
+      throw new Error('Quản trị viên bắt buộc đăng nhập bằng tài khoản Google hoặc Email!');
     }
 
     if (IS_TEST_MODE) {
