@@ -1121,15 +1121,21 @@ export const useDutyStore = create<DutyStoreState>((set, get) => ({
       });
     };
 
+    const stopDeepLink = authService.initNativeAuthDeepLink();
+
     void authService.getSessionProfile().then((profile) => {
       if (!receivedAuthEvent) {
         void hydrateForProfile(profile);
       }
     });
-    return authService.onAuthStateChange((profile) => {
+    const stopAuthListener = authService.onAuthStateChange((profile) => {
       receivedAuthEvent = true;
       void hydrateForProfile(profile);
     });
+    return () => {
+      stopDeepLink();
+      stopAuthListener();
+    };
   },
 
   loginWithEmail: async (email, password) => {

@@ -1,7 +1,76 @@
-import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { User } from '@supabase/supabase-js';
 import { AuthProviderId, AuthUserProfile } from '../types/duty.types';
 import { supabase } from './supabase.client';
+
+const GOOGLE_WEB_CLIENT_ID =
+  '265132182739-043eer01f8lnh5t2osg21pmajd10iuoj.apps.googleusercontent.com';
+
+interface GoogleSignInPluginInterface {
+  signIn(options: {
+    webClientId: string;
+    hashedNonce?: string;
+  }): Promise<{ idToken: string; email?: string; displayName?: string }>;
+  signOut(): Promise<void>;
+}
+
+const GoogleSignInNative = registerPlugin<GoogleSignInPluginInterface>('GoogleSignIn');
+
+async function createNoncePair(): Promise<{
+  rawNonce?: string;
+  hashedNonce?: string;
+}> {
+  if (
+    typeof crypto === 'undefined' ||
+    typeof crypto.getRandomValues !== 'function' ||
+    !crypto.subtle
+  ) {
+    return {};
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  const rawNonce = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(rawNonce)
+  );
+  const hashedNonce = Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, '0')
+  ).join('');
+  return { rawNonce, hashedNonce };
+}
+
+async function handleNativeAuthCallbackUrl(url: string): Promise<void> {
+  if (!url || !url.startsWith('vn.donvi.catgac2026://')) return;
+  try {
+    const parsed = new URL(url);
+    const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+    const errorDesc =
+      parsed.searchParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      parsed.searchParams.get('error') ||
+      hashParams.get('error');
+    if (errorDesc) return;
+
+    const code = parsed.searchParams.get('code');
+    if (code) {
+      await supabase.auth.exchangeCodeForSession(code);
+      return;
+    }
+
+    const accessToken = hashParams.get('access_token');
+    const refreshToken = hashParams.get('refresh_token');
+    if (accessToken && refreshToken) {
+      await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+    }
+  } catch {
+    // Ignore malformed callback URLs
+  }
+}
 
 const IS_TEST_MODE =
   import.meta.env.VITE_TEST_MODE === 'true' || import.meta.env.MODE === 'test';
@@ -549,6 +618,38 @@ export const authService = {
       return { ok: true, profile };
     }
 
+    if (!IS_TEST_MODE && provider === 'google' && Capacitor.isNativePlatform()) {
+      try {
+        const { rawNonce, hashedNonce } = await createNoncePair();
+        const nativeCred = await GoogleSignInNative.signIn({
+          webClientId: GOOGLE_WEB_CLIENT_ID,
+          hashedNonce,
+        });
+        if (nativeCred?.idToken) {
+          const { data, error } = await supabase.auth.signInWithIdToken({
+            provider: 'google',
+            token: nativeCred.idToken,
+            ...(rawNonce ? { nonce: rawNonce } : {}),
+          });
+          if (error) {
+            return { ok: false, error: translateAuthError(error.message) };
+          }
+          const profile = await resolveSupabaseProfile(data.user);
+          return { ok: true, profile };
+        }
+      } catch (nativeErr) {
+        const msg = String(
+          (nativeErr as { message?: string; code?: string })?.message ||
+            nativeErr ||
+            ''
+        ).toLowerCase();
+        if (msg.includes('cancel')) {
+          return { ok: false, error: 'Bạn đã hủy chọn tài khoản Google.' };
+        }
+        // Fallback cleanly to OAuth browser + deep link if Credential Manager is unavailable
+      }
+    }
+
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
@@ -810,11 +911,35 @@ export const authService = {
     return profile;
   },
 
+  initNativeAuthDeepLink(): () => void {
+    if (IS_TEST_MODE || !Capacitor.isNativePlatform()) {
+      return () => {};
+    }
+    let active = true;
+    void CapacitorApp.getLaunchUrl().then((res) => {
+      if (active && res?.url) {
+        void handleNativeAuthCallbackUrl(res.url);
+      }
+    });
+    const listenerPromise = CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      if (active && url) {
+        void handleNativeAuthCallbackUrl(url);
+      }
+    });
+    return () => {
+      active = false;
+      void listenerPromise.then((handle) => handle.remove()).catch(() => undefined);
+    };
+  },
+
   async signOut(): Promise<void> {
     if (IS_TEST_MODE) {
       saveTestSessionUserId(null);
       notifyTestListeners(null);
       return;
+    }
+    if (Capacitor.isNativePlatform()) {
+      await GoogleSignInNative.signOut().catch(() => undefined);
     }
     await supabase.auth.signOut();
   },
